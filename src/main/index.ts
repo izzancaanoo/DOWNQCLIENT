@@ -145,6 +145,9 @@ function registerIpc(): void {
     else mainWindow.maximize()
   })
   ipcMain.on('win:close', () => mainWindow?.close())
+  ipcMain.on('win:log', (_e, parts: unknown) => {
+    if (Array.isArray(parts)) log('ui', ...parts.slice(0, 8).map((p) => String(p).slice(0, 600)))
+  })
   ipcMain.on('win:open-log', () => {
     log('registro abierto por el usuario', `estado=${JSON.stringify(lcu.status)}`)
     setTimeout(() => shell.showItemInFolder(logFile()), 300)

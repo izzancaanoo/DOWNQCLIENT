@@ -145,7 +145,18 @@ export function ChampSelect(): React.JSX.Element {
   )
 
   const lock = async (): Promise<void> => {
-    if (!selected || busy) return
+    if (busy) return
+    if (blocked) {
+      sfx.error()
+      toast(blocked, 'info')
+      api.win.log(
+        'selección: botón sin efecto',
+        blocked,
+        `acción=${action?.id}/${action?.type}/${action?.isInProgress ? 'en curso' : 'no'}`,
+        `fase=${phase} elegido=${selected} disponibles=${pickable.size}`
+      )
+      return
+    }
     setBusy(true)
     try {
       await api.champSelect.lock(selected)
@@ -175,7 +186,21 @@ export function ChampSelect(): React.JSX.Element {
   const taken = takenChampions(session)
   const selectable =
     selected > 0 && !taken.has(selected) && (allowed.size === 0 || allowed.has(selected))
-  const canLock = !!action?.isInProgress && selectable && !busy && phase !== 'PLANNING'
+  // Motivo por el que el botón no actuaría (se explica al pulsarlo en vez de no hacer nada).
+  const blocked = !action
+    ? 'Todavía no es tu turno'
+    : phase === 'PLANNING' || !action.isInProgress
+      ? 'Es la fase de declaración: podrás fijar cuando te toque'
+      : !selected
+        ? isBan
+          ? 'Elige primero el campeón que quieres banear'
+          : 'Elige primero un campeón'
+        : taken.has(selected)
+          ? 'Ese campeón ya está cogido o baneado'
+          : !selectable
+            ? 'No tienes ese campeón disponible'
+            : null
+  const canLock = !blocked && !busy
   const lockLabel = !action
     ? locked
       ? 'Campeón fijado'
@@ -261,9 +286,9 @@ export function ChampSelect(): React.JSX.Element {
                 <Button
                   size="lg"
                   variant={isBan ? 'danger' : 'gold'}
-                  disabled={!canLock}
+                  disabled={!action || busy}
                   onClick={() => void lock()}
-                  className="min-w-56"
+                  className={`min-w-56 ${canLock ? '' : 'opacity-50 saturate-50'}`}
                   silent
                 >
                   {lockLabel}

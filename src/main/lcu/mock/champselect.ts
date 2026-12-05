@@ -1,5 +1,4 @@
 import type {
-  CarouselSkin,
   ChampionSummary,
   ChampSelectAction,
   ChampSelectPlayer,
@@ -267,7 +266,7 @@ export class ChampSelectModule {
       TOURNAMENT.forEach(([type, c], i) => add(type, c, i))
       this.groupCount = TOURNAMENT.length
     } else {
-      for (let c = 0; c < 10; c++) add('pick', c, 0)
+      for (let c = 0; c < this.cells.length; c++) add('pick', c, 0)
       this.groupCount = 1
     }
     this.acts = acts
@@ -531,7 +530,7 @@ export class ChampSelectModule {
     }
   }
 
-  private async carousel(): Promise<CarouselSkin[]> {
+  private async carousel(): Promise<unknown[]> {
     const me = this.localCell()
     if (
       !me?.championId ||
@@ -541,18 +540,30 @@ export class ChampSelectModule {
     const skins = await this.w.gd.skins(me.championId)
     return skins.map((s, i) => {
       const unlocked = i === 0 || s.id % 10 < 4
+      // Mismo formato que el cliente real: cromas en `childSkins` y propiedad en `ownership`.
       return {
         id: s.id,
         championId: me.championId,
         name: s.name,
+        isBase: i === 0,
+        disabled: false,
         unlocked,
-        chromas: (s.chromas ?? []).map((c) => ({
-          id: c.id,
-          name: c.name,
-          chromaPreviewPath: c.chromaPath ?? null,
-          unlocked: unlocked && c.id % 3 !== 0,
-          colors: c.colors
-        }))
+        ownership: { owned: unlocked },
+        splashPath: `/lol-game-data/assets/v1/champion-splashes/${me.championId}/${s.id}.jpg`,
+        childSkins: (s.chromas ?? []).map((c) => {
+          const owned = unlocked && c.id % 3 !== 0
+          return {
+            id: c.id,
+            championId: me.championId,
+            parentSkinId: s.id,
+            name: c.name,
+            chromaPreviewPath: c.chromaPath ?? null,
+            disabled: false,
+            unlocked: owned,
+            ownership: { owned },
+            colors: c.colors ?? []
+          }
+        })
       }
     })
   }

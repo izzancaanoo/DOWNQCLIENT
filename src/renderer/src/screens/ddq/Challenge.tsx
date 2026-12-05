@@ -300,9 +300,7 @@ export function Challenge(): React.JSX.Element {
           <h1 className="mt-1 font-display text-[42px] font-bold leading-none tracking-wide text-shimmer">
             DOWNQCHALLENGE
           </h1>
-          <div className="mt-2 font-ui text-xs tracking-[0.35em] text-muted">
-            PEREZIKELANDIA
-          </div>
+          <div className="mt-2 font-ui text-xs tracking-[0.35em] text-muted">PEREZIKELANDIA</div>
         </div>
         {data && <Countdown inicio={data.config.inicio} fin={data.config.fin} />}
       </motion.section>

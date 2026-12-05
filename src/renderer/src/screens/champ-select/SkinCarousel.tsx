@@ -91,7 +91,7 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
               transition={{ type: 'spring', stiffness: 260, damping: 30 }}
             >
               <img
-                src={champSplash(s.championId, s.id)}
+                src={s.splashPath ? asset(s.splashPath) : champSplash(s.championId, s.id)}
                 alt=""
                 className={`h-full w-full object-cover object-[50%_20%] ${s.unlocked ? '' : 'grayscale'}`}
                 draggable={false}

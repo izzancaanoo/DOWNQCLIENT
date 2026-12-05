@@ -18,6 +18,44 @@ interface ChampSelectStore {
   refreshRunes(): Promise<void>
 }
 
+/** Aspecto tal y como lo manda la LCU: el cliente real usa `childSkins` y `ownership`. */
+type RawSkin = Partial<CarouselSkin> & {
+  childSkins?: RawSkin[]
+  ownership?: { owned?: boolean }
+  chromaPreviewPath?: string | null
+  colors?: string[]
+}
+
+const owned = (s: RawSkin): boolean => Boolean(s.unlocked ?? s.ownership?.owned)
+
+/** Pasa la lista de la LCU (real o demo) a un formato seguro para la interfaz. */
+export function normalizeSkins(raw: unknown): CarouselSkin[] {
+  if (!Array.isArray(raw)) return []
+  return (raw as RawSkin[])
+    .filter((s) => s && typeof s.id === 'number' && !s.disabled)
+    .map((s) => ({
+      id: s.id!,
+      championId: s.championId ?? Math.floor(s.id! / 1000),
+      name: s.name ?? '',
+      unlocked: owned(s),
+      splashPath: s.splashPath || undefined,
+      chromas: (Array.isArray(s.chromas)
+        ? s.chromas
+        : Array.isArray(s.childSkins)
+          ? s.childSkins
+          : []
+      )
+        .filter((c) => c && typeof c.id === 'number' && !(c as RawSkin).disabled)
+        .map((c) => ({
+          id: c.id!,
+          name: c.name ?? '',
+          chromaPreviewPath: c.chromaPreviewPath ?? null,
+          unlocked: owned(c as RawSkin),
+          colors: Array.isArray(c.colors) ? c.colors : undefined
+        }))
+    }))
+}
+
 export const useChampSelect = create<ChampSelectStore>((set, get) => {
   let lastSkinKey = ''
   let availabilityTimer: ReturnType<typeof setTimeout> | null = null
@@ -77,13 +115,22 @@ export const useChampSelect = create<ChampSelectStore>((set, get) => {
         .then(applySession)
         .catch(() => applySession(null))
       void get().refreshRunes()
-      return () => offs.forEach((off) => off())
+      // Red de seguridad: si se pierde algún evento, la sesión se vuelve a pedir cada 2 s.
+      const poll = setInterval(() => {
+        if (Date.now() - get().receivedAt < 2000) return
+        void lcuGet<ChampSelectSession>(SESSION)
+          .then(applySession)
+          .catch(() => {})
+      }, 1000)
+      return () => {
+        clearInterval(poll)
+        offs.forEach((off) => off())
+      }
     },
 
     async refreshSkins() {
       try {
-        const skins = await lcuGet<CarouselSkin[]>('/lol-champ-select/v1/skin-carousel-skins')
-        set({ skins: skins.filter((s) => !s.disabled) })
+        set({ skins: normalizeSkins(await lcuGet('/lol-champ-select/v1/skin-carousel-skins')) })
       } catch {
         set({ skins: [] })
       }

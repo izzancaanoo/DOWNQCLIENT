@@ -130,6 +130,8 @@ export function CustomLobby(): React.JSX.Element {
     }).catch(toastError)
   }
 
+  if (cfg.gameMode === 'PRACTICETOOL') return <PracticeLobby leader={leader} onLeave={leave} />
+
   return (
     <div className="relative flex h-full flex-col gap-6 px-10 py-7">
       <div className="flex items-start justify-between">
@@ -206,6 +208,81 @@ export function CustomLobby(): React.JSX.Element {
       <AnimatePresence>
         {inviting && <InvitePanel onClose={() => setInviting(false)} />}
       </AnimatePresence>
+    </div>
+  )
+}
+
+/** Sala de la Herramienta de práctica: solo tú, sin equipos ni bots. */
+function PracticeLobby({
+  leader,
+  onLeave
+}: {
+  leader: boolean
+  onLeave: () => Promise<void>
+}): React.JSX.Element {
+  const summoner = useLcu((s) => s.summoner)
+  const [starting, setStarting] = useState(false)
+  useBackdrop(champSplash(84), 0.3, 'arc')
+
+  const start = async (): Promise<void> => {
+    setStarting(true)
+    try {
+      await lcu('POST', '/lol-lobby/v1/lobby/custom/start-champ-select')
+    } catch (err) {
+      toastError(err)
+      setStarting(false)
+    }
+  }
+
+  return (
+    <div className="relative flex h-full flex-col items-center justify-center gap-8 px-10 py-7">
+      <div className="absolute right-10 top-7">
+        <Button variant="ghost" size="sm" onClick={() => void onLeave()}>
+          Salir
+        </Button>
+      </div>
+      <motion.div
+        className="text-center"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, ease: EASE }}
+      >
+        <div className="ui-label text-arc">Grieta del Invocador · Tú solo</div>
+        <h1 className="font-display text-5xl font-bold text-gold-gradient">
+          Herramienta de práctica
+        </h1>
+        <p className="mx-auto mt-3 max-w-md text-sm text-fg/70">
+          Oro y nivel a tu gusto, reaparición instantánea y monstruos de prueba. Elige campeón y a
+          entrenar.
+        </p>
+      </motion.div>
+
+      <motion.div
+        className="glass hex-border flex items-center gap-4 rounded-2xl px-6 py-4"
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: 0.15, duration: 0.5, ease: EASE }}
+      >
+        <Avatar icon={summoner?.profileIconId ?? 29} size={56} level={summoner?.summonerLevel} />
+        <div>
+          <div className="font-display text-xl font-bold text-gold-hi">
+            {summoner?.gameName ?? 'Tú'}
+          </div>
+          <div className="font-ui text-xs text-muted">Listo para entrenar</div>
+        </div>
+      </motion.div>
+
+      {leader && (
+        <Button
+          variant="hextech"
+          size="xl"
+          className="min-w-80"
+          disabled={starting}
+          onClick={() => void start()}
+        >
+          {starting ? 'Entrando…' : 'Empezar'}
+        </Button>
+      )}
     </div>
   )
 }

@@ -188,7 +188,7 @@ export class LobbyModule {
       gameConfig: {
         queueId,
         isCustom: custom,
-        maxLobbySize: custom ? 10 : q.maxLobbySize,
+        maxLobbySize: custom ? (cfg?.gameMode === 'PRACTICETOOL' ? 1 : 10) : q.maxLobbySize,
         showPositionSelector: custom ? false : q.positions,
         gameMode: custom ? (cfg?.gameMode ?? 'CLASSIC') : q.gameMode,
         mapId: custom ? (cfg?.mapId ?? 11) : q.mapId,
@@ -198,7 +198,11 @@ export class LobbyModule {
         customTeam100: custom ? [{ ...me, teamId: 100 }] : [],
         customTeam200: [],
         customSpectators: [],
-        pickType: custom ? 'TournamentPickStrategy' : undefined
+        pickType: custom
+          ? cfg?.gameMode === 'PRACTICETOOL'
+            ? 'SimulPickStrategy'
+            : 'TournamentPickStrategy'
+          : undefined
       },
       members: [me],
       localMember: me,
@@ -618,6 +622,18 @@ export class LobbyModule {
       for (let i = list.length; i < 5; i++) list.push(fromFake(fakePlayer(), POSITIONS[i]))
       return list
     }
+    if (l.gameConfig.gameMode === 'PRACTICETOOL') {
+      // Herramienta de práctica: selección a ciegas tú solo.
+      await this.w.champSelect.start({
+        mode: 'blind',
+        queueId: CUSTOM_QUEUE,
+        isCustom: true,
+        allies: [participant(this.local()!, 'middle', true)],
+        enemies: [],
+        side: 'blue'
+      })
+      return noContent()
+    }
     await this.w.champSelect.start({
       mode: 'tournament',
       queueId: CUSTOM_QUEUE,
@@ -636,7 +652,7 @@ interface CreateBody {
   customGameLobby?: {
     lobbyName?: string
     lobbyPassword?: string
-    configuration?: { gameMode?: string; mapId?: number }
+    configuration?: { gameMode?: string; mapId?: number; teamSize?: number }
   }
 }
 interface BotBody {

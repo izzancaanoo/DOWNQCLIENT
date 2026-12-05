@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { champSplash } from '@renderer/lib/lcu'
-import { QUEUE_CARDS } from '@renderer/lib/queues'
+import { PRACTICE_TOOL, QUEUE_CARDS } from '@renderer/lib/queues'
 import { sfx } from '@renderer/lib/sfx'
 import { useLobby } from '@renderer/stores/lobby'
 import { PageHeader, TiltCard } from '@renderer/components/fx/motion'
@@ -12,13 +12,14 @@ type Tab = 'queues' | 'custom'
 
 export function QueuePicker(): React.JSX.Element {
   const create = useLobby((s) => s.create)
+  const createPractice = useLobby((s) => s.createPractice)
   const [tab, setTab] = useState<Tab>('queues')
   const [busy, setBusy] = useState<number | null>(null)
 
   const choose = async (id: number): Promise<void> => {
     sfx.confirm()
     setBusy(id)
-    await create(id)
+    await (id === PRACTICE_TOOL ? createPractice() : create(id))
     setBusy(null)
   }
 
@@ -51,7 +52,7 @@ export function QueuePicker(): React.JSX.Element {
         {tab === 'queues' ? (
           <motion.div
             key="queues"
-            className="grid min-h-0 flex-1 grid-cols-4 gap-5"
+            className="grid min-h-0 flex-1 grid-cols-5 gap-4"
             variants={stagger(0.09)}
             initial="hidden"
             animate="show"

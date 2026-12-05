@@ -271,9 +271,7 @@ export function Home(): React.JSX.Element {
               Edición II
             </span>
           </div>
-          <div className="mt-1 font-ui text-xs tracking-[0.3em] text-muted">
-            PEREZIKELANDIA
-          </div>
+          <div className="mt-1 font-ui text-xs tracking-[0.3em] text-muted">PEREZIKELANDIA</div>
         </div>
         <Button
           variant="ghost"

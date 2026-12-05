@@ -53,7 +53,8 @@ const api: DownqApi = {
     minimize: () => ipcRenderer.send('win:minimize'),
     toggleMaximize: () => ipcRenderer.send('win:maximize'),
     close: () => ipcRenderer.send('win:close'),
-    openLog: () => ipcRenderer.send('win:open-log')
+    openLog: () => ipcRenderer.send('win:open-log'),
+    log: (...parts) => ipcRenderer.send('win:log', parts)
   }
 }
 

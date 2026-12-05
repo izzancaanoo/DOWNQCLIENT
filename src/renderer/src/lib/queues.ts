@@ -8,19 +8,22 @@ export interface QueueCard {
   tag?: string
 }
 
+/** No es una cola: la Herramienta de práctica es una personalizada con modo PRACTICETOOL. */
+export const PRACTICE_TOOL = -2
+
 export const QUEUE_CARDS: QueueCard[] = [
   {
     id: 420,
-    title: 'Clasificatoria',
-    subtitle: 'Solo / Dúo',
+    title: 'Solo/Dúo',
+    subtitle: 'Clasificatoria',
     description: 'La escalera del DownQChallenge. Juega solo o con un compañero.',
     art: 157,
     tag: 'Torneo'
   },
   {
     id: 440,
-    title: 'Clasificatoria',
-    subtitle: 'Flexible',
+    title: 'Flexible',
+    subtitle: 'Clasificatoria',
     description: 'Clasificatoria con tu grupo de 1, 2, 3 o 5 jugadores.',
     art: 64
   },
@@ -37,6 +40,13 @@ export const QUEUE_CARDS: QueueCard[] = [
     subtitle: 'Abismo de los Lamentos',
     description: 'Todos al medio. Una sola calle, peleas sin parar.',
     art: 99
+  },
+  {
+    id: PRACTICE_TOOL,
+    title: 'Práctica',
+    subtitle: 'Herramienta de práctica',
+    description: 'Entrena combos, objetos y tiempos tú solo, sin presión.',
+    art: 84
   }
 ]
 

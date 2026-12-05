@@ -47,7 +47,8 @@ export class ChampSelectService extends EventEmitter {
   }
 
   async act(intent: ChampSelectIntent, championId: number): Promise<void> {
-    if (!this.session) await this.refresh()
+    // Siempre con la sesión recién pedida: un evento perdido no debe dejarnos con una acción vieja.
+    await this.refresh().catch(() => {})
     const session = this.session
     if (!session) throw new Error('No estás en selección de campeones')
     const action = findMyAction(session)
@@ -56,23 +57,63 @@ export class ChampSelectService extends EventEmitter {
 
     const base = `${SESSION_URI}/actions/${action.id}`
     const what = `${intent} ${action.type} acción=${action.id} campeón=${championId} fase=${session.timer.phase}`
-    const hover = await this.lcu.request('PATCH', base, { championId })
-    if (!hover.ok) {
-      log('selección', what, 'PATCH', hover.status, JSON.stringify(hover.data).slice(0, 300))
-      throw new Error(errorMessage(hover.data, 'No se pudo seleccionar el campeón'))
+    const trace = (step: string, res: { status: number; data: unknown }): void => {
+      if (!this.lcu.status.mock)
+        log('selección', what, step, res.status, JSON.stringify(res.data ?? null).slice(0, 300))
     }
 
-    if (intent === 'lock') {
-      let done = await this.lcu.request('POST', `${base}/complete`)
-      if (!done.ok) {
-        log('selección', what, 'POST complete', done.status, JSON.stringify(done.data).slice(0, 300))
-        // Otra forma que acepta el cliente: marcar la acción como completada.
-        done = await this.lcu.request('PATCH', base, { championId, completed: true })
-        if (!done.ok)
-          log('selección', what, 'PATCH completed', done.status, JSON.stringify(done.data).slice(0, 300))
-      }
-      if (!done.ok) throw new Error(errorMessage(done.data, 'No se pudo fijar el campeón'))
+    const hover = await this.lcu.request('PATCH', base, { championId })
+    if (!hover.ok || intent === 'lock') trace('PATCH', hover)
+    if (!hover.ok) throw new Error(errorMessage(hover.data, 'No se pudo seleccionar el campeón'))
+    if (intent !== 'lock') return
+
+    // Tres formas de confirmar que usan las herramientas para la LCU; tras cada una se comprueba
+    // en la sesión que de verdad ha quedado fijado/baneado antes de darlo por bueno.
+    const attempts: [string, () => ReturnType<LcuService['request']>][] = [
+      ['POST complete', () => this.lcu.request('POST', `${base}/complete`)],
+      ['PATCH completed', () => this.lcu.request('PATCH', base, { championId, completed: true })],
+      [
+        'PATCH completed+type',
+        () =>
+          this.lcu.request('PATCH', base, {
+            actorCellId: action.actorCellId,
+            championId,
+            completed: true,
+            type: action.type,
+            id: action.id
+          })
+      ]
+    ]
+    let last: { status: number; data: unknown } = hover
+    for (const [step, run] of attempts) {
+      const res = await run()
+      trace(step, res)
+      last = res
+      if (await this.isCompleted(action.id)) return
     }
+    throw new Error(
+      errorMessage(
+        last.data,
+        action.type === 'ban'
+          ? 'El cliente de LoL no ha aceptado el baneo'
+          : 'El cliente de LoL no ha aceptado el pick'
+      )
+    )
+  }
+
+  /** ¿La acción ya figura como completada? (espera un poco a que el cliente la procese) */
+  private async isCompleted(actionId: number): Promise<boolean> {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 200 + i * 150))
+      const res = await this.lcu.request<ChampSelectSession>('GET', SESSION_URI)
+      if (!res.ok) return false
+      const a = res.data.actions.flat().find((x) => x.id === actionId)
+      if (!a || a.completed) {
+        this.set(res.data)
+        return true
+      }
+    }
+    return false
   }
 
   private lastLog = ''
@@ -84,7 +125,10 @@ export class ChampSelectService extends EventEmitter {
       const mine = session.actions
         .flat()
         .filter((a) => a.actorCellId === session.localPlayerCellId)
-        .map((a) => `${a.type}#${a.id}${a.isInProgress ? '*' : ''}${a.completed ? '✓' : ''}:${a.championId}`)
+        .map(
+          (a) =>
+            `${a.type}#${a.id}${a.isInProgress ? '*' : ''}${a.completed ? '✓' : ''}:${a.championId}`
+        )
       const line = `fase=${session.timer?.phase} celda=${session.localPlayerCellId} mías=[${mine.join(' ')}] grupos=${session.actions.length}`
       if (line !== this.lastLog) {
         this.lastLog = line

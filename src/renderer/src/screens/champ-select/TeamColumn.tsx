@@ -164,7 +164,7 @@ function PlayerCard({
         ['--hex-a' as string]: accent,
         ['--hex-b' as string]: side === 'ally' ? 'var(--color-gold-hi)' : '#ffb3bb'
       }}
-      className={`group relative min-h-0 flex-1 rounded-xl ${active ? 'hex-border z-10' : ''}`}
+      className={`group relative min-h-0 max-h-[120px] flex-1 rounded-xl ${active ? 'hex-border z-10' : ''}`}
     >
       <div
         className={`relative h-full overflow-hidden rounded-xl border bg-ink-2 ${isLocal ? 'border-gold/70' : 'border-line-soft'}`}

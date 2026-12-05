@@ -70,5 +70,7 @@ export interface DownqApi {
     close(): void
     /** Muestra el archivo de registro en el explorador. */
     openLog(): void
+    /** Apunta una línea en downq.log (errores y diagnóstico de la interfaz). */
+    log(...parts: unknown[]): void
   }
 }

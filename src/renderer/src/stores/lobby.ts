@@ -13,6 +13,8 @@ interface LobbyStore {
   refresh(): Promise<void>
   create(queueId: number): Promise<void>
   createCustom(name: string, password: string): Promise<void>
+  /** Herramienta de práctica (personalizada de un jugador en la Grieta). */
+  createPractice(): Promise<void>
   leave(): Promise<void>
   setPositions(first: string, second: string): Promise<void>
   startSearch(): Promise<void>
@@ -98,6 +100,25 @@ export const useLobby = create<LobbyStore>((set, get) => ({
             mutators: { id: 6 },
             teamSize: 5,
             spectatorPolicy: 'AllAllowed'
+          }
+        }
+      })
+    ),
+  createPractice: () =>
+    run(
+      lcu('POST', '/lol-lobby/v2/lobby', {
+        isCustom: true,
+        customGameLobby: {
+          lobbyName: 'Herramienta de práctica',
+          lobbyPassword: '',
+          configuration: {
+            gameMode: 'PRACTICETOOL',
+            gameMutator: '',
+            gameServerRegion: '',
+            mapId: 11,
+            mutators: { id: 1 },
+            spectatorPolicy: 'AllAllowed',
+            teamSize: 1
           }
         }
       })

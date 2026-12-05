@@ -149,6 +149,8 @@ export interface CarouselSkin {
   name: string
   unlocked: boolean
   disabled?: boolean
+  /** ruta de la imagen en la LCU (el cliente real la manda; el demo no) */
+  splashPath?: string
   chromas: CarouselChroma[]
 }
 

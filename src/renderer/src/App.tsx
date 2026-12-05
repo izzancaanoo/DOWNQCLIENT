@@ -15,6 +15,7 @@ import { Sidebar } from './components/shell/Sidebar'
 import { Toasts } from './components/shell/Toasts'
 import { Invitations } from './components/shell/Invitations'
 import { UpdateBanner } from './components/shell/UpdateBanner'
+import { ErrorBoundary } from './components/shell/ErrorBoundary'
 import { Connecting } from './screens/Connecting'
 import { Home } from './screens/Home'
 import { RemotePick } from './screens/RemotePick'
@@ -138,7 +139,7 @@ export default function App(): React.JSX.Element {
         <main className="relative min-w-0 flex-1">
           <AnimatePresence mode="wait">
             <motion.div key={screen} className="absolute inset-0" {...page}>
-              {content()}
+              <ErrorBoundary resetKey={screen}>{content()}</ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </main>
