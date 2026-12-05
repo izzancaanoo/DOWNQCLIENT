@@ -6,6 +6,7 @@ import { networkInterfaces } from 'node:os'
 import { WebSocketServer, WebSocket } from 'ws'
 import { isPlayableChampion } from '../../shared/champions'
 import { normalizeSkins } from '../../shared/skins'
+import { makeItemSet, withItemSet, type ItemSetsDoc } from '../../shared/itemSet'
 import type {
   BuildsResult,
   CarouselSkin,
@@ -517,7 +518,9 @@ export class RemotePickServer extends EventEmitter {
   /** Qué campeones puedes elegir y banear (cambia al avanzar el draft). */
   private async loadAvailability(session: ChampSelectSession): Promise<void> {
     const key = `${session.timer.phase}:${session.actions.flat().filter((a) => a.completed).length}`
-    if (key === this.availPhase && Date.now() - this.availAt < 15_000) return
+    // Se vuelve a pedir al cambiar el draft, cada 15 s, o cada 2 s mientras siga vacía.
+    const age = Date.now() - this.availAt
+    if (key === this.availPhase && age < (this.pickable.length ? 15_000 : 2_000)) return
     this.availPhase = key
     this.availAt = Date.now()
     const [pick, ban] = await Promise.all([
@@ -526,6 +529,11 @@ export class RemotePickServer extends EventEmitter {
     ]).catch(() => [null, null] as const)
     this.pickable = pick?.ok && Array.isArray(pick.data) ? pick.data : []
     this.bannable = ban?.ok && Array.isArray(ban.data) ? ban.data : []
+    if (!this.lcu.status.mock)
+      log(
+        'remoto',
+        `campeones: ${this.pickable.length} elegibles (${pick?.status}), ${this.bannable.length} baneables (${ban?.status})`
+      )
     this.broadcastState()
   }
 
@@ -657,6 +665,21 @@ export class RemotePickServer extends EventEmitter {
       spell1Id: d,
       spell2Id: f
     })
+
+    // Objetos a la tienda (se ven al empezar la partida).
+    try {
+      const me = await this.lcu.get<{ summonerId: number }>('/lol-summoner/v1/current-summoner')
+      const path = `/lol-item-sets/v1/item-sets/${me.summonerId}/sets`
+      const doc = await this.lcu.get<ItemSetsDoc>(path)
+      const set = makeItemSet(
+        build,
+        champ?.name ?? 'Remoto',
+        (id) => !this.tables?.items.size || this.tables.items.has(id)
+      )
+      await this.call('PUT', path, withItemSet(doc, set))
+    } catch (err) {
+      log('remoto', `no se pudo enviar la build a la tienda: ${(err as Error).message}`)
+    }
   }
 
   // ───────────────────────── estado ─────────────────────────

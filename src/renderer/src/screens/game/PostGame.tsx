@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import type { EogPlayer } from '@shared/types'
 import { champSplash } from '@renderer/lib/lcu'
 import { clock } from '@renderer/lib/queues'
@@ -17,6 +17,7 @@ import { ChampIcon, ItemIcon } from '@renderer/components/ui/GameIcons'
 import { TierEmblem } from '@renderer/components/ui/TierEmblem'
 import { TIER_LABEL } from '@renderer/components/ui/constants'
 import { Crest } from '@renderer/components/brand/Crest'
+import { MatchStats } from './MatchStats'
 
 const S = (p: EogPlayer, k: string): number => p.stats[k] ?? 0
 
@@ -73,7 +74,8 @@ function LpBar(): React.JSX.Element | null {
 }
 
 export function PostGame(): React.JSX.Element {
-  const { eog, playAgain, dismiss } = useGame()
+  const { eog, timeline, playAgain, dismiss } = useGame()
+  const [stats, setStats] = useState(false)
   const puuid = useLcu((s) => s.summoner?.puuid)
   const championById = useGameData((s) => s.championById)
   const local = eog?.localPlayer
@@ -178,65 +180,68 @@ export function PostGame(): React.JSX.Element {
       </div>
 
       <div className="relative grid grid-cols-2 gap-5">
-        {eog.teams.map((t, ti) => (
-          <motion.div
-            key={t.teamId}
-            className={`glass rounded-[18px] p-4 ${t.isWinningTeam ? 'border-win/30' : 'border-loss/30'}`}
-            initial={{ opacity: 0, x: ti ? 40 : -40 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 1.2, duration: 0.6 }}
-          >
-            <div className="mb-2 flex items-center justify-between font-ui text-xs">
-              <span
-                className={`font-bold uppercase tracking-[0.2em] ${t.isWinningTeam ? 'text-win' : 'text-loss'}`}
-              >
-                {t.isWinningTeam ? 'Victoria' : 'Derrota'} · {t.teamId === 100 ? 'Azul' : 'Rojo'}
-              </span>
-              <span className="text-muted">
-                {t.stats.CHAMPIONS_KILLED ?? 0} asesinatos · 🏰 {t.stats.TURRETS_KILLED ?? 0} · 🐉{' '}
-                {t.stats.DRAGONS_KILLED ?? 0}
-              </span>
-            </div>
-            {t.players.map((p, i) => {
-              const me = p.puuid === puuid
-              return (
-                <motion.div
-                  key={p.puuid}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 1.3 + i * 0.05 }}
-                  className={`grid grid-cols-[32px_1fr_76px_90px_auto] items-center gap-2 rounded-lg px-2 py-1 ${me ? 'bg-gold/10' : ''}`}
+        {[...eog.teams]
+          .sort((a, b) => Number(b.isPlayerTeam) - Number(a.isPlayerTeam))
+          .map((t, ti) => (
+            <motion.div
+              key={t.teamId}
+              className={`glass rounded-[18px] p-4 ${t.isWinningTeam ? 'border-win/30' : 'border-loss/30'}`}
+              initial={{ opacity: 0, x: ti ? 40 : -40 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 1.2, duration: 0.6 }}
+            >
+              <div className="mb-2 flex items-center justify-between font-ui text-xs">
+                <span
+                  className={`font-bold uppercase tracking-[0.2em] ${t.isWinningTeam ? 'text-win' : 'text-loss'}`}
                 >
-                  <ChampIcon id={p.championId} className="h-8 w-8" />
-                  <span
-                    className={`truncate font-ui text-xs ${me ? 'font-bold text-gold-hi' : ''}`}
+                  {t.isWinningTeam ? 'Victoria' : 'Derrota'} ·{' '}
+                  {t.isPlayerTeam ? 'Tu equipo' : 'Equipo enemigo'}
+                </span>
+                <span className="text-muted">
+                  {t.stats.CHAMPIONS_KILLED ?? 0} asesinatos · 🏰 {t.stats.TURRETS_KILLED ?? 0} · 🐉{' '}
+                  {t.stats.DRAGONS_KILLED ?? 0}
+                </span>
+              </div>
+              {t.players.map((p, i) => {
+                const me = p.puuid === puuid
+                return (
+                  <motion.div
+                    key={p.puuid}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 1.3 + i * 0.05 }}
+                    className={`grid grid-cols-[32px_1fr_76px_90px_auto] items-center gap-2 rounded-lg px-2 py-1 ${me ? 'bg-gold/10' : ''}`}
                   >
-                    {p.gameName ?? p.summonerName}
-                  </span>
-                  <span className="font-ui text-xs tabular-nums">
-                    {S(p, 'CHAMPIONS_KILLED')}/
-                    <span className="text-loss">{S(p, 'NUM_DEATHS')}</span>/{S(p, 'ASSISTS')}
-                  </span>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
-                    <motion.div
-                      className="h-full rounded-full bg-gradient-to-r from-loss/70 to-gold"
-                      initial={{ width: 0 }}
-                      animate={{
-                        width: `${(S(p, 'TOTAL_DAMAGE_DEALT_TO_CHAMPIONS') / maxDmg) * 100}%`
-                      }}
-                      transition={{ delay: 1.5 + i * 0.05, duration: 0.8 }}
-                    />
-                  </div>
-                  <div className="flex gap-0.5">
-                    {p.items.map((id, j) => (
-                      <ItemIcon key={j} id={id} className="h-5 w-5" />
-                    ))}
-                  </div>
-                </motion.div>
-              )
-            })}
-          </motion.div>
-        ))}
+                    <ChampIcon id={p.championId} className="h-8 w-8" />
+                    <span
+                      className={`truncate font-ui text-xs ${me ? 'font-bold text-gold-hi' : ''}`}
+                    >
+                      {p.gameName ?? p.summonerName}
+                    </span>
+                    <span className="font-ui text-xs tabular-nums">
+                      {S(p, 'CHAMPIONS_KILLED')}/
+                      <span className="text-loss">{S(p, 'NUM_DEATHS')}</span>/{S(p, 'ASSISTS')}
+                    </span>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
+                      <motion.div
+                        className="h-full rounded-full bg-gradient-to-r from-loss/70 to-gold"
+                        initial={{ width: 0 }}
+                        animate={{
+                          width: `${(S(p, 'TOTAL_DAMAGE_DEALT_TO_CHAMPIONS') / maxDmg) * 100}%`
+                        }}
+                        transition={{ delay: 1.5 + i * 0.05, duration: 0.8 }}
+                      />
+                    </div>
+                    <div className="flex gap-0.5">
+                      {p.items.map((id, j) => (
+                        <ItemIcon key={j} id={id} className="h-5 w-5" />
+                      ))}
+                    </div>
+                  </motion.div>
+                )
+              })}
+            </motion.div>
+          ))}
       </div>
 
       <motion.div
@@ -248,10 +253,23 @@ export function PostGame(): React.JSX.Element {
         <Button variant="hextech" size="lg" onClick={() => void playAgain()}>
           Jugar de nuevo
         </Button>
+        <Button variant="ghost" size="lg" onClick={() => setStats(true)}>
+          📊 Ver estadísticas
+        </Button>
         <Button variant="ghost" size="lg" onClick={() => void dismiss()}>
           Salir
         </Button>
       </motion.div>
+      <AnimatePresence>
+        {stats && eog && (
+          <MatchStats
+            eog={eog}
+            timeline={timeline}
+            local={puuid ?? eog.localPlayer.puuid}
+            onClose={() => setStats(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }

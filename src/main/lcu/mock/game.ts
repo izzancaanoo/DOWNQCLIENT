@@ -283,7 +283,11 @@ export class GameModule {
       h.damage += randInt(300, 1200)
     }
     if (first) this.event('FirstBlood', { KillerName: killer.gameName })
-    this.event('ChampionKill', { KillerName: killer.gameName, VictimName: victim.gameName })
+    this.event('ChampionKill', {
+      KillerName: killer.gameName,
+      VictimName: victim.gameName,
+      Assisters: helpers.map((h) => h.gameName)
+    })
     killer.multi = this.time - (killer.lastKill ?? -99) <= 10 ? (killer.multi ?? 0) + 1 : 1
     killer.lastKill = this.time
     if (killer.multi >= 2)
@@ -344,7 +348,8 @@ export class GameModule {
         TOTAL_DAMAGE_DEALT_TO_CHAMPIONS: s.damage,
         VISION_SCORE: Math.round(s.wards * 1.6 + minutes * 0.4),
         LEVEL: s.level,
-        WIN: s.team === winner ? 1 : 0
+        WIN: s.team === winner ? 1 : 0,
+        ...extraStats(s, minutes)
       }
     })
     const teams = (['ORDER', 'CHAOS'] as const).map((team) => {
@@ -464,4 +469,43 @@ function weighted(list: Sim[]): Sim {
     if (r <= 0) return s
   }
   return list[0]
+}
+
+/** Resto de estadísticas del final de partida (las mismas claves que el cliente real). */
+function extraStats(
+  s: {
+    damage: number
+    gold: number
+    kills: number
+    deaths: number
+    wards: number
+    position: string
+  },
+  minutes: number
+): Record<string, number> {
+  const r = (a: number, b: number): number => Math.round(a + Math.random() * (b - a))
+  const tank = s.position === 'top' || s.position === 'jungle' || s.position === 'utility'
+  const magic = r(10, 80) / 100
+  const trueDmg = r(2, 12) / 100
+  const taken = Math.round(minutes * r(tank ? 900 : 500, tank ? 1400 : 900))
+  return {
+    MAGIC_DAMAGE_DEALT_TO_CHAMPIONS: Math.round(s.damage * magic),
+    TRUE_DAMAGE_DEALT_TO_CHAMPIONS: Math.round(s.damage * trueDmg),
+    PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS: Math.round(s.damage * (1 - magic - trueDmg)),
+    TOTAL_DAMAGE_DEALT: Math.round(s.damage * r(5, 9)),
+    TOTAL_DAMAGE_TAKEN: taken,
+    TOTAL_DAMAGE_SELF_MITIGATED: Math.round((taken * r(tank ? 70 : 25, tank ? 140 : 60)) / 100),
+    TOTAL_HEAL: Math.round(minutes * r(60, s.position === 'utility' ? 600 : 260)),
+    TOTAL_DAMAGE_DEALT_TO_BUILDINGS: r(0, 9000),
+    TOTAL_DAMAGE_DEALT_TO_OBJECTIVES: r(2000, s.position === 'jungle' ? 40000 : 14000),
+    TURRETS_KILLED: r(0, 3),
+    TIME_CCING_OTHERS: r(4, tank ? 60 : 25),
+    GOLD_SPENT: Math.round((s.gold * r(85, 98)) / 100),
+    WARD_PLACED: Math.round(s.wards),
+    WARD_KILLED: r(0, s.position === 'utility' ? 12 : 5),
+    VISION_WARDS_BOUGHT_IN_GAME: r(0, s.position === 'utility' ? 8 : 3),
+    LARGEST_KILLING_SPREE: Math.min(s.kills, r(0, 6)),
+    LARGEST_MULTI_KILL: s.kills ? r(1, Math.min(3, s.kills)) : 0,
+    LARGEST_CRITICAL_STRIKE: s.position === 'bottom' ? r(400, 1300) : r(0, 300)
+  }
 }

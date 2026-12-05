@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChampionSummary, GameflowPlayer, LivePlayer } from '@shared/types'
 import { champSplash, champTile } from '@renderer/lib/lcu'
@@ -11,7 +11,8 @@ import { ChampIcon, ItemIcon } from '@renderer/components/ui/GameIcons'
 import { RoleIcon } from '@renderer/components/ui/RoleIcon'
 import { EASE } from '@renderer/components/fx/variants'
 import { BuildCard } from './BuildCard'
-import { buildFeed } from './feed'
+import { buildFeed, type FeedItem } from './feed'
+import { roundBounty } from './bounty'
 
 function useChampLookup(): (p: LivePlayer) => ChampionSummary | undefined {
   const { championByAlias, champions } = useGameData()
@@ -41,6 +42,40 @@ function Diff({ value, className = '' }: { value: number; className?: string }):
   )
 }
 
+/** Tu shutdown estimado (el juego no lo da en su API: se calcula con sus reglas). */
+function MyBounty({ value }: { value: number }): React.JSX.Element {
+  const v = roundBounty(value)
+  return (
+    <div
+      className="mt-1"
+      title="Estimado con las reglas de Riot a partir de tus asesinatos, asistencias y farmeo. El juego no da este dato en su API; leerlo de la memoria sería baneable."
+    >
+      <div className="text-muted">Tu shutdown</div>
+      <motion.div
+        key={v}
+        initial={{ scale: 1.3 }}
+        animate={{ scale: 1 }}
+        className={`font-display text-xl font-bold tabular-nums ${v > 0 ? 'text-gold-hi' : 'text-muted'}`}
+      >
+        {v > 0 ? `≈ ${v} de oro` : 'Ninguno'}
+      </motion.div>
+    </div>
+  )
+}
+
+/** Oro que dio un asesinato, con el shutdown y las asistencias. */
+function KillGoldLine({ gold }: { gold: NonNullable<FeedItem['gold']> }): React.JSX.Element {
+  return (
+    <span className="mt-0.5 block font-ui text-[10px] font-normal text-muted">
+      <span className="font-bold text-gold-hi">+≈{gold.total} de oro</span>
+      {gold.shutdown >= 10 && (
+        <span className="font-semibold text-gold"> · incluye ≈{gold.shutdown} de shutdown</span>
+      )}
+      {gold.assist > 0 && <span> · ≈{gold.assist} por asistencia</span>}
+    </span>
+  )
+}
+
 function PlayerRow({
   p,
   champ,
@@ -48,7 +83,8 @@ function PlayerRow({
   local,
   index,
   gold,
-  diff
+  diff,
+  bounty
 }: {
   p: LivePlayer
   champ?: ChampionSummary
@@ -58,6 +94,8 @@ function PlayerRow({
   gold: number
   /** frente a su rival de línea (null si no hay posiciones) */
   diff: number | null
+  /** shutdown estimado */
+  bounty: number
 }): React.JSX.Element {
   const mirrored = side === 'CHAOS'
   return (
@@ -96,6 +134,14 @@ function PlayerRow({
           <span className={`truncate font-ui text-sm font-semibold ${local ? 'text-gold-hi' : ''}`}>
             {p.riotIdGameName ?? p.summonerName}
           </span>
+          {roundBounty(bounty) >= 50 && (
+            <span
+              title="Shutdown estimado: el oro extra que da al morir"
+              className="shrink-0 rounded-full border border-gold/50 bg-gold/15 px-1.5 font-ui text-[10px] font-bold tabular-nums text-gold-hi"
+            >
+              💰 {roundBounty(bounty)}
+            </span>
+          )}
         </div>
         <div className="font-display text-xs font-bold text-muted">{p.championName}</div>
       </div>
@@ -108,7 +154,12 @@ function PlayerRow({
         >
           {p.scores.kills}/<span className="text-loss">{p.scores.deaths}</span>/{p.scores.assists}
         </motion.div>
-        <div className="font-ui text-[11px] text-muted">{p.scores.creepScore} CS</div>
+        <div
+          className="font-ui text-[11px] text-muted"
+          title="Riot solo da el CS de 10 en 10: en el juego puede ser hasta 9 más"
+        >
+          {p.scores.creepScore}+ CS
+        </div>
       </div>
       <div
         className="w-12 shrink-0 text-center font-ui leading-tight"
@@ -170,7 +221,7 @@ function Loading({ roster }: { roster: GameflowPlayer[][] }): React.JSX.Element 
 }
 
 export function InGame(): React.JSX.Element {
-  const { live, session } = useGame()
+  const { live, session, bounties } = useGame()
   const summoner = useLcu((s) => s.summoner)
   const itemById = useGameData((s) => s.itemById)
   const lookup = useChampLookup()
@@ -182,16 +233,52 @@ export function InGame(): React.JSX.Element {
   const events = live?.events.Events
   const players = live?.allPlayers
   const feed = useMemo(
-    () => (events && players ? buildFeed(events, players, localName).slice(-60) : []),
+    () =>
+      events && players ? buildFeed(events, players, localName, bounties?.kills).slice(-60) : [],
     // Solo se recalcula cuando llegan sucesos nuevos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [events?.length, localName]
   )
+  // Sucesos: bajan solos mientras estés abajo del todo; si subes, se quedan donde estás.
   const feedRef = useRef<HTMLUListElement>(null)
+  const [pinned, setPinned] = useState(true)
+  const [unseen, setUnseen] = useState(0)
+  const pinnedRef = useRef(true)
+  const seenRef = useRef(feed.length)
   useEffect(() => {
     const el = feedRef.current
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    if (!el) return
+    if (pinnedRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+      seenRef.current = feed.length
+    } else setUnseen(Math.max(0, feed.length - seenRef.current))
   }, [feed.length])
+  const lastTop = useRef(0)
+  const onFeedScroll = (): void => {
+    const el = feedRef.current
+    if (!el) return
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+    // Solo se suelta si el usuario sube (el desplazamiento automático siempre baja).
+    const up = el.scrollTop < lastTop.current - 2
+    lastTop.current = el.scrollTop
+    const next = atBottom ? true : up ? false : pinnedRef.current
+    if (next !== pinnedRef.current) {
+      pinnedRef.current = next
+      setPinned(next)
+    }
+    if (atBottom) {
+      seenRef.current = feed.length
+      setUnseen(0)
+    }
+  }
+  const toBottom = (): void => {
+    const el = feedRef.current
+    pinnedRef.current = true
+    setPinned(true)
+    setUnseen(0)
+    seenRef.current = feed.length
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  }
 
   if (!live) {
     return <Loading roster={[session?.gameData.teamOne ?? [], session?.gameData.teamTwo ?? []]} />
@@ -206,18 +293,22 @@ export function InGame(): React.JSX.Element {
   const count = (name: string, t: 'ORDER' | 'CHAOS'): number =>
     live.events.Events.filter((e) => e.EventName === name && team(e.KillerName) === t).length
 
+  // Tu equipo siempre a la izquierda.
+  const ally: 'ORDER' | 'CHAOS' = localPlayer?.team ?? 'ORDER'
+  const enemy: 'ORDER' | 'CHAOS' = ally === 'ORDER' ? 'CHAOS' : 'ORDER'
+
   const price = (id: number): number => itemById.get(id)?.priceTotal ?? 0
   const gold = new Map(live.allPlayers.map((p) => [p, itemGold(p, price)]))
   const teamGold = (t: 'ORDER' | 'CHAOS'): number =>
     live.allPlayers.filter((p) => p.team === t).reduce((n, p) => n + (gold.get(p) ?? 0), 0)
-  const blueGold = teamGold('ORDER')
-  const redGold = teamGold('CHAOS')
+  const allyGold = teamGold(ally)
+  const enemyGold = teamGold(enemy)
   const laneDiff = (p: LivePlayer): number | null => {
     if (!p.position) return null
     const rival = live.allPlayers.find((x) => x.team !== p.team && x.position === p.position)
     return rival ? (gold.get(p) ?? 0) - (gold.get(rival) ?? 0) : null
   }
-  const goldShare = blueGold + redGold > 0 ? blueGold / (blueGold + redGold) : 0.5
+  const goldShare = allyGold + enemyGold > 0 ? allyGold / (allyGold + enemyGold) : 0.5
 
   return (
     <div className="flex h-full flex-col gap-5 px-8 py-6">
@@ -240,16 +331,16 @@ export function InGame(): React.JSX.Element {
           <div className="flex items-center gap-8">
             <div className="text-right">
               <motion.div
-                key={score('ORDER')}
+                key={score(ally)}
                 initial={{ scale: 1.5 }}
                 animate={{ scale: 1 }}
                 className="font-display text-5xl font-bold text-arc"
               >
-                {score('ORDER')}
+                {score(ally)}
               </motion.div>
               <div className="font-ui text-[11px] text-muted">
-                🏰 {count('TurretKilled', 'ORDER')} · 🐉 {count('DragonKill', 'ORDER')} · 👁{' '}
-                {count('BaronKill', 'ORDER')}
+                🏰 {count('TurretKilled', ally)} · 🐉 {count('DragonKill', ally)} · 👁{' '}
+                {count('BaronKill', ally)}
               </div>
             </div>
             <div className="glass flex flex-col items-center rounded-2xl px-6 py-2">
@@ -260,16 +351,16 @@ export function InGame(): React.JSX.Element {
             </div>
             <div>
               <motion.div
-                key={score('CHAOS')}
+                key={score(enemy)}
                 initial={{ scale: 1.5 }}
                 animate={{ scale: 1 }}
                 className="font-display text-5xl font-bold text-loss"
               >
-                {score('CHAOS')}
+                {score(enemy)}
               </motion.div>
               <div className="font-ui text-[11px] text-muted">
-                🏰 {count('TurretKilled', 'CHAOS')} · 🐉 {count('DragonKill', 'CHAOS')} · 👁{' '}
-                {count('BaronKill', 'CHAOS')}
+                🏰 {count('TurretKilled', enemy)} · 🐉 {count('DragonKill', enemy)} · 👁{' '}
+                {count('BaronKill', enemy)}
               </div>
             </div>
           </div>
@@ -278,7 +369,7 @@ export function InGame(): React.JSX.Element {
             className="flex w-[420px] items-center gap-3 font-ui text-xs"
             title="Oro en objetos de cada equipo"
           >
-            <span className="w-14 text-right font-bold tabular-nums text-arc">{k(blueGold)}</span>
+            <span className="w-14 text-right font-bold tabular-nums text-arc">{k(allyGold)}</span>
             <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-loss/50">
               <motion.div
                 className="absolute inset-y-0 left-0 rounded-full bg-arc"
@@ -287,12 +378,13 @@ export function InGame(): React.JSX.Element {
               />
               <span className="absolute inset-y-0 left-1/2 w-px bg-ink" />
             </div>
-            <span className="w-14 font-bold tabular-nums text-loss">{k(redGold)}</span>
+            <span className="w-14 font-bold tabular-nums text-loss">{k(enemyGold)}</span>
           </div>
           <div className="font-ui text-[11px] text-muted">
             Diferencia de oro:{' '}
-            <span className={`font-bold ${blueGold >= redGold ? 'text-arc' : 'text-loss'}`}>
-              {k(Math.abs(blueGold - redGold))} para {blueGold >= redGold ? 'azul' : 'rojo'}
+            <span className={`font-bold ${allyGold >= enemyGold ? 'text-arc' : 'text-loss'}`}>
+              {k(Math.abs(allyGold - enemyGold))} para{' '}
+              {allyGold >= enemyGold ? 'tu equipo' : 'el enemigo'}
             </span>
           </div>
         </div>
@@ -303,16 +395,17 @@ export function InGame(): React.JSX.Element {
               <div className="font-display text-2xl font-bold text-gold-hi">
                 {Math.round(live.activePlayer.currentGold).toLocaleString('es-ES')}
               </div>
+              <MyBounty value={bounties?.shutdown.get(localPlayer.summonerName) ?? 0} />
             </>
           )}
         </div>
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_320px_minmax(0,1fr)] gap-4">
-        {(['ORDER', 'CHAOS'] as const).map((t, ti) => (
+        {[ally, enemy].map((t, ti) => (
           <div key={t} className={`flex min-w-0 flex-col gap-2 ${ti === 1 ? 'order-3' : ''}`}>
-            <div className={`ui-label ${t === 'ORDER' ? 'text-arc' : 'text-right text-loss'}`}>
-              {t === 'ORDER' ? 'Equipo azul' : 'Equipo rojo'}
+            <div className={`ui-label ${ti === 0 ? 'text-arc' : 'text-right text-loss'}`}>
+              {ti === 0 ? 'Tu equipo' : 'Equipo enemigo'}
             </div>
             {live.allPlayers
               .filter((p) => p.team === t)
@@ -321,11 +414,12 @@ export function InGame(): React.JSX.Element {
                   key={p.summonerName}
                   p={p}
                   champ={lookup(p)}
-                  side={t}
+                  side={ti === 0 ? 'ORDER' : 'CHAOS'}
                   local={p.riotIdGameName === localName}
                   index={i}
                   gold={gold.get(p) ?? 0}
                   diff={laneDiff(p)}
+                  bounty={bounties?.shutdown.get(p.summonerName) ?? 0}
                 />
               ))}
           </div>
@@ -338,10 +432,11 @@ export function InGame(): React.JSX.Element {
               owned={new Set(localPlayer.items.map((i) => i.itemID))}
             />
           )}
-          <div className="glass flex min-h-[200px] flex-1 flex-col rounded-[18px] p-4">
+          <div className="glass relative flex min-h-[200px] flex-1 flex-col rounded-[18px] p-4">
             <div className="ui-label mb-2 text-muted">Sucesos</div>
             <ul
               ref={feedRef}
+              onScroll={onFeedScroll}
               className="-mr-2 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-2"
             >
               <AnimatePresence initial={false}>
@@ -352,15 +447,18 @@ export function InGame(): React.JSX.Element {
                     initial={{ opacity: 0, y: 14, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     className={`flex shrink-0 items-start gap-2 rounded-lg border-l-2 px-2.5 py-1.5 text-xs ${
-                      t.side === 'ORDER'
+                      t.mine === true
                         ? 'border-arc'
-                        : t.side === 'CHAOS'
+                        : t.mine === false
                           ? 'border-loss'
                           : 'border-gold'
                     } ${t.big ? 'bg-gold/[0.09] font-semibold text-gold-hi' : 'bg-white/[0.03]'}`}
                   >
                     <span>{t.icon}</span>
-                    <span className="flex-1 leading-snug">{t.text}</span>
+                    <span className="flex-1 leading-snug">
+                      {t.text}
+                      {t.gold && <KillGoldLine gold={t.gold} />}
+                    </span>
                     <span className="font-ui text-[10px] font-normal text-muted">
                       {clock(t.time)}
                     </span>
@@ -368,6 +466,19 @@ export function InGame(): React.JSX.Element {
                 ))}
               </AnimatePresence>
             </ul>
+            <AnimatePresence>
+              {!pinned && (
+                <motion.button
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  onClick={toBottom}
+                  className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-gold/50 bg-ink/95 px-3 py-1 font-ui text-[11px] font-semibold text-gold-hi shadow-lg"
+                >
+                  ↓ {unseen > 0 ? `${unseen} nuevo${unseen > 1 ? 's' : ''}` : 'Ir abajo'}
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </div>

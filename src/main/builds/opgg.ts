@@ -100,15 +100,26 @@ export class OpggProvider implements BuildProvider {
 
     const nums = (p?: Pick): number[] =>
       (p?.ids ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0)
-    const core = nums(d.core_items)
-    const situational = [
-      ...(d.fourth_items ?? []),
-      ...(d.fifth_items ?? []),
-      ...(d.sixth_items ?? [])
-    ]
-      .flatMap(nums)
-      .filter((id, i, all) => !core.includes(id) && all.indexOf(id) === i)
-      .slice(0, 5)
+    // Build completa: los 3 objetos núcleo + el 4.º, 5.º y 6.º más jugados (6 con las botas).
+    // El resto de opciones de esas posiciones son los situacionales.
+    const boots = nums(d.boots)[0] ?? 0
+    const core = nums(d.core_items).filter((id) => id !== boots)
+    const slots = [d.fourth_items ?? [], d.fifth_items ?? [], d.sixth_items ?? []]
+    const options = slots.map((list) =>
+      [...list].sort((a, b) => (b.play ?? 0) - (a.play ?? 0)).flatMap(nums)
+    )
+    const target = boots ? 5 : 6
+    for (const list of options) {
+      const next = list.find((id) => !core.includes(id) && id !== boots)
+      if (next && core.length < target) core.push(next)
+    }
+    for (const id of options.flat())
+      if (core.length >= target) break
+      else if (!core.includes(id) && id !== boots) core.push(id)
+    const situational = options
+      .flat()
+      .filter((id, i, all) => !core.includes(id) && id !== boots && all.indexOf(id) === i)
+      .slice(0, 6)
     const spells = nums(d.summoner_spells)
     const stats = d.summary?.average_stats
 
@@ -136,7 +147,7 @@ export class OpggProvider implements BuildProvider {
         items: {
           starter: nums(d.starter_items),
           core,
-          boots: nums(d.boots)[0] ?? 0,
+          boots,
           situational
         },
         skillOrder: (d.skill_masteries?.ids ?? []).map(String)

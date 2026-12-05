@@ -93,7 +93,7 @@ function Detail({ game }: { game: MatchGame }): React.JSX.Element {
               <span
                 className={`font-bold uppercase tracking-[0.2em] ${win ? 'text-win' : 'text-loss'}`}
               >
-                {win ? 'Victoria' : 'Derrota'} · {team === 100 ? 'Azul' : 'Rojo'}
+                {win ? 'Victoria' : 'Derrota'}
               </span>
               <span className="text-muted">{kills} asesinatos</span>
             </div>

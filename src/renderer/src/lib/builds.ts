@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BuildsResult, ChampionBuild, RunePage } from '@shared/types'
+import { makeItemSet, withItemSet, type ItemSetsDoc } from '@shared/itemSet'
+import { useGameData } from '@renderer/stores/gameData'
 import { useSettings } from '@renderer/stores/settings'
 import { api, lcu, lcuGet } from './lcu'
 
@@ -69,13 +71,10 @@ export async function applySpells(build: ChampionBuild): Promise<unknown> {
   return lcu('PATCH', '/lol-champ-select/v1/session/my-selection', { spell1Id: d, spell2Id: f })
 }
 
-interface ItemSetsDoc {
-  accountId: number
-  itemSets: { uid?: string }[]
-  timestamp: number
-}
-
-/** Guarda la build como conjunto de objetos: aparece en la tienda del juego. */
+/**
+ * Guarda la build como conjunto de objetos: aparece en la tienda del juego. El juego carga los
+ * conjuntos al empezar la partida, así que lo enviado en partida se ve desde la siguiente.
+ */
 export async function sendItemSet(
   build: ChampionBuild,
   summonerId: number,
@@ -83,37 +82,9 @@ export async function sendItemSet(
 ): Promise<void> {
   const path = `/lol-item-sets/v1/item-sets/${summonerId}/sets`
   const doc = await lcuGet<ItemSetsDoc>(path)
-  const uid = `downq-${build.championId}-${build.role}`
-  const block = (
-    type: string,
-    ids: number[]
-  ): { type: string; items: { id: string; count: number }[] } => ({
-    type,
-    items: ids.filter(Boolean).map((id) => ({ id: String(id), count: 1 }))
-  })
-  const set = {
-    uid,
-    title: `${PAGE_PREFIX}${championName}`,
-    associatedChampions: [build.championId],
-    associatedMaps: [11],
-    map: 'any',
-    mode: 'any',
-    type: 'custom',
-    sortrank: 0,
-    startedFrom: 'blank',
-    preferredItemSlots: [],
-    blocks: [
-      block('Inicio', build.items.starter),
-      block('Botas', [build.items.boots]),
-      block('Núcleo', build.items.core),
-      block('Situacionales', build.items.situational)
-    ]
-  }
-  await lcu('PUT', path, {
-    ...doc,
-    itemSets: [...(doc.itemSets ?? []).filter((s) => s.uid !== uid), set],
-    timestamp: Date.now()
-  })
+  const items = useGameData.getState().itemById
+  const valid = (id: number): boolean => !items.size || items.has(id)
+  await lcu('PUT', path, withItemSet(doc, makeItemSet(build, championName, valid)))
 }
 
 // ───────────── importación automática al fijar ─────────────

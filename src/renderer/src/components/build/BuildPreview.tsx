@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { fullBuild } from '@shared/itemSet'
 import type { ChampionBuild } from '@shared/types'
 import { useGameData } from '@renderer/stores/gameData'
 import { ItemIcon, PerkIcon, SpellIcon } from '../ui/GameIcons'
@@ -120,7 +121,38 @@ function OwnedItem({
   )
 }
 
-/** Orden de objetos: inicio → botas → núcleo (con flechas), situacionales aparte. */
+/** Objetos situacionales: buenas alternativas según la partida (en partida, con nombre al pasar). */
+export function Situational({
+  build,
+  owned,
+  size = 'h-7 w-7'
+}: {
+  build: ChampionBuild
+  owned?: Set<number>
+  size?: string
+}): React.JSX.Element | null {
+  const itemById = useGameData((s) => s.itemById)
+  const full = fullBuild(build)
+  const list = build.items.situational.filter((id) => !full.includes(id))
+  if (!list.length) return null
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="ui-label text-[9px] text-muted">Situacionales buenos</span>
+      <div className="flex flex-wrap gap-1.5">
+        {list.map((id) => (
+          <span key={id} title={itemById.get(id)?.name} className="relative">
+            <ItemIcon
+              id={id}
+              className={`${size} ${owned?.has(id) ? 'ring-2 ring-win' : 'opacity-90'}`}
+            />
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Orden de objetos: inicio → build completa de 6 (con flechas), situacionales aparte. */
 export function ItemsPreview({
   build,
   owned
@@ -128,7 +160,7 @@ export function ItemsPreview({
   build: ChampionBuild
   owned?: Set<number>
 }): React.JSX.Element {
-  const path = [build.items.boots, ...build.items.core]
+  const path = fullBuild(build)
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-1.5">
@@ -145,7 +177,12 @@ export function ItemsPreview({
       </div>
       {build.items.situational.length > 0 && (
         <div className="flex items-center gap-1.5">
-          <span className="ui-label text-[9px] text-muted">Situacionales</span>
+          <span
+            className="ui-label text-[9px] text-muted"
+            title="Buenas alternativas según la partida"
+          >
+            Situacionales
+          </span>
           {build.items.situational.map((id, i) => (
             <OwnedItem key={`x${i}`} id={id} i={i + 6} owned={owned} />
           ))}
@@ -200,9 +237,8 @@ export function BuyOrder({
   compact?: boolean
 }): React.JSX.Element | null {
   const itemById = useGameData((s) => s.itemById)
-  const core = build.items.core.filter(Boolean)
-  if (!core.length) return null
-  const steps = [core[0], ...(build.items.boots ? [build.items.boots] : []), ...core.slice(1)]
+  const steps = fullBuild(build)
+  if (!steps.length) return null
   const price = (id: number): number => itemById.get(id)?.priceTotal ?? 0
   const parts = (id: number): number[] =>
     [...(itemById.get(id)?.from ?? [])].sort((a, b) => price(b) - price(a))

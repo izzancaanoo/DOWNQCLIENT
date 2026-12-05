@@ -92,9 +92,9 @@ export class SampleProvider implements BuildProvider {
           starter: [role === 'jungle' ? 1103 : role === 'utility' ? 3865 : 1055, 2003].filter(
             (id) => itemIds.has(id)
           ),
-          core: pool.slice(0, 3),
+          core: pool.slice(0, 5),
           boots: BOOTS[role].find((id) => itemIds.has(id)) ?? 3006,
-          situational: pool.slice(3, 7)
+          situational: pool.slice(5, 9)
         },
         skillOrder: role === 'jungle' || role === 'top' ? ['Q', 'E', 'W'] : ['Q', 'W', 'E']
       }

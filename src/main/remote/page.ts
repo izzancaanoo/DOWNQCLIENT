@@ -471,7 +471,7 @@ input:focus{border-color:var(--gold)}
     const lock = $('lockBtn')
     lock.className = 'btn' + (ban ? ' ban' : '')
     lock.textContent = !turn ? 'Declarar' : ban ? (selected === -1 ? 'No banear' : 'Banear') : 'Fijar'
-    const taken = new Set(s.unavailable), allowed = new Set(ban ? s.bannable : s.pickable)
+    const taken = new Set(s.unavailable), allowed = ban ? new Set() : owned()
     lock.disabled = !a || !selected || (selected > 0 && (taken.has(selected) || (allowed.size > 0 && !allowed.has(selected)))) || (selected === -1 && !ban)
     const pc = selected > 0 ? byId.get(selected) : null
     $('pickInfo').classList.toggle('hidden', !pc)
@@ -487,15 +487,24 @@ input:focus{border-color:var(--gold)}
     btn.replaceChildren(); if (sp) btn.append(img(asset(sp.icon)))
   }
 
+  /** Campeones que tienes. Si la lista del cliente no cuadra con los campeones, no se usa. */
+  function owned() {
+    const s = state && state.select, ids = new Set((s && s.pickable) || [])
+    let hits = 0
+    for (const c of champions) if (ids.has(c.id)) hits++
+    return hits >= Math.min(10, champions.length) ? ids : new Set()
+  }
+
   function renderGrid() {
     const s = state && state.select; if (!s) return
     const a = s.myAction, ban = !!(a && a.type === 'ban' && a.isInProgress)
     const taken = new Set(s.unavailable), q = norm(query)
-    const allowed = new Set(ban ? s.bannable : s.pickable)
+    // Como en el escritorio: al banear solo se apagan los ya cogidos o baneados.
+    const allowed = ban ? new Set() : owned()
     const blocked = (id) => taken.has(id) || (allowed.size > 0 && !allowed.has(id))
     // Al elegir no salen los campeones que no tienes (los ya cogidos o baneados sí, apagados).
-    const owned = (id) => ban || allowed.size === 0 || allowed.has(id) || taken.has(id)
-    const list = champions.filter((c) => owned(c.id) && (!q || norm(c.name).includes(q) || c.alias.toLowerCase().includes(q)))
+    const mine = (id) => ban || allowed.size === 0 || allowed.has(id) || taken.has(id)
+    const list = champions.filter((c) => mine(c.id) && (!q || norm(c.name).includes(q) || c.alias.toLowerCase().includes(q)))
     const tiles = []
     if (ban && !q) { const b = el('button', 'c none' + (selected === -1 ? ' sel' : '')); const box = el('div', 'img', '⦸'); b.append(box, el('span', '', 'Ninguno')); b.onclick = () => { selected = -1; render() }; tiles.push(b) }
     for (const c of list) {
@@ -606,7 +615,7 @@ input:focus{border-color:var(--gold)}
     }
     out.push(ic)
 
-    const imp = el('button', 'btn', 'Importar runas y hechizos'); imp.style.marginTop = '14px'
+    const imp = el('button', 'btn', 'Importar runas, hechizos y objetos'); imp.style.marginTop = '14px'
     imp.onclick = () => send({ type: 'import', index: buildIdx })
     out.push(imp)
     out.push(el('div', 'note', 'Datos de ' + (b.source || 'estadísticas') + (b.games ? ' · ' + b.games.toLocaleString('es-ES') + ' partidas' : '') + '. Destello se queda en la tecla en la que lo llevas.'))

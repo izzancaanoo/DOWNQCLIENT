@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { fullBuild } from '@shared/itemSet'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { LiveGameData, LivePlayer } from '@shared/types'
 import { lcuGet } from '@renderer/lib/lcu'
@@ -14,6 +15,7 @@ import {
 } from '@renderer/stores/settings'
 import { ItemIcon } from '@renderer/components/ui/GameIcons'
 import { buildFeed } from '../game/feed'
+import { BountyTracker, roundBounty, type Bounties } from '../game/bounty'
 import { SAMPLE_GAME } from './sample'
 
 type Side = 'ORDER' | 'CHAOS'
@@ -60,25 +62,24 @@ function ClockWidget({ g }: { g: LiveGameData }): React.JSX.Element {
     g.allPlayers.find((p) => p.riotIdGameName === name || p.summonerName === name)?.team ?? null
   const count = (ev: string, t: Side): number =>
     g.events.Events.filter((e) => e.EventName === ev && team(e.KillerName) === t).length
+  // Tu equipo a la izquierda.
+  const ally: Side = findLocal(g)?.team ?? 'ORDER'
+  const enemy: Side = ally === 'ORDER' ? 'CHAOS' : 'ORDER'
   return (
     <Card className="flex items-center gap-4">
       <div className="text-right">
-        <div className="font-display text-2xl font-bold leading-none text-arc">
-          {kills('ORDER')}
-        </div>
+        <div className="font-display text-2xl font-bold leading-none text-arc">{kills(ally)}</div>
         <div className="text-[10px] text-muted">
-          🏰{count('TurretKilled', 'ORDER')} 🐉{count('DragonKill', 'ORDER')}
+          🏰{count('TurretKilled', ally)} 🐉{count('DragonKill', ally)}
         </div>
       </div>
       <div className="font-display text-xl font-bold tabular-nums text-gold-hi">
         {clock(g.gameData.gameTime)}
       </div>
       <div>
-        <div className="font-display text-2xl font-bold leading-none text-loss">
-          {kills('CHAOS')}
-        </div>
+        <div className="font-display text-2xl font-bold leading-none text-loss">{kills(enemy)}</div>
         <div className="text-[10px] text-muted">
-          🏰{count('TurretKilled', 'CHAOS')} 🐉{count('DragonKill', 'CHAOS')}
+          🏰{count('TurretKilled', enemy)} 🐉{count('DragonKill', enemy)}
         </div>
       </div>
     </Card>
@@ -99,12 +100,12 @@ function GoldWidget({ g }: { g: LiveGameData }): React.JSX.Element {
   const gold = useItemGold()
   const total = (t: Side): number =>
     g.allPlayers.filter((p) => p.team === t).reduce((n, p) => n + gold(p), 0)
-  const blue = total('ORDER')
-  const red = total('CHAOS')
+  // Tu equipo a la izquierda.
+  const mine: Side = findLocal(g)?.team ?? 'ORDER'
+  const blue = total(mine)
+  const red = total(mine === 'ORDER' ? 'CHAOS' : 'ORDER')
   const share = blue + red > 0 ? blue / (blue + red) : 0.5
-  const me = findLocal(g)
-  const mine = me?.team ?? 'ORDER'
-  const diff = mine === 'ORDER' ? blue - red : red - blue
+  const diff = blue - red
   return (
     <Card className="w-64">
       <div className="flex items-center gap-2 text-xs">
@@ -128,6 +129,19 @@ function GoldWidget({ g }: { g: LiveGameData }): React.JSX.Element {
   )
 }
 
+// Shutdown y oro de los asesinatos (estimados), una vez por cada lectura de la API.
+const liveTracker = new BountyTracker()
+const sampleTracker = new BountyTracker()
+const bountyCache = new WeakMap<LiveGameData, Bounties>()
+function bountiesOf(g: LiveGameData): Bounties {
+  let b = bountyCache.get(g)
+  if (!b) {
+    b = (g === SAMPLE_GAME ? sampleTracker : liveTracker).update(g)
+    bountyCache.set(g, b)
+  }
+  return b
+}
+
 function StatsWidget({ g }: { g: LiveGameData }): React.JSX.Element | null {
   const me = findLocal(g)
   if (!me) return null
@@ -143,7 +157,7 @@ function StatsWidget({ g }: { g: LiveGameData }): React.JSX.Element | null {
         <div className="text-[10px] text-muted">KDA {kda.toFixed(1)}</div>
       </div>
       <div>
-        <div className="font-bold tabular-nums">{s.creepScore}</div>
+        <div className="font-bold tabular-nums">{s.creepScore}+</div>
         <div className="text-[10px] text-muted">{(s.creepScore / minutes).toFixed(1)} CS/min</div>
       </div>
       <div>
@@ -151,6 +165,12 @@ function StatsWidget({ g }: { g: LiveGameData }): React.JSX.Element | null {
           {Math.round(g.activePlayer.currentGold)}
         </div>
         <div className="text-[10px] text-muted">oro</div>
+      </div>
+      <div title="Shutdown estimado: el oro extra que das si mueres">
+        <div className="font-bold tabular-nums text-gold">
+          {roundBounty(bountiesOf(g).shutdown.get(me.summonerName) ?? 0) || '—'}
+        </div>
+        <div className="text-[10px] text-muted">shutdown</div>
       </div>
     </Card>
   )
@@ -168,8 +188,7 @@ function BuildWidget({ g }: { g: LiveGameData }): React.JSX.Element | null {
   const build = result?.builds[0]
   if (!me || !build) return null
   const owned = new Set(me.items.map((i) => i.itemID))
-  const core = build.items.core.filter(Boolean)
-  const steps = [core[0], ...(build.items.boots ? [build.items.boots] : []), ...core.slice(1)]
+  const steps = fullBuild(build)
   const next = steps.find((id) => id && !owned.has(id))
   if (!next) {
     return <Card className="text-xs text-win">✓ Build completa</Card>
@@ -242,7 +261,7 @@ function ObjectivesWidget({ g }: { g: LiveGameData }): React.JSX.Element {
 }
 
 function FeedWidget({ g }: { g: LiveGameData }): React.JSX.Element {
-  const feed = buildFeed(g.events.Events, g.allPlayers, localName(g)).slice(-5)
+  const feed = buildFeed(g.events.Events, g.allPlayers, localName(g), bountiesOf(g).kills).slice(-5)
   return (
     <div className="flex w-72 flex-col gap-1">
       <AnimatePresence initial={false}>
@@ -254,10 +273,18 @@ function FeedWidget({ g }: { g: LiveGameData }): React.JSX.Element {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0 }}
             className={`rounded-lg border-l-2 bg-[#070a12]/85 px-2.5 py-1 font-ui text-xs ${
-              f.side === 'ORDER' ? 'border-arc' : f.side === 'CHAOS' ? 'border-loss' : 'border-gold'
+              f.mine === true ? 'border-arc' : f.mine === false ? 'border-loss' : 'border-gold'
             } ${f.big ? 'font-semibold text-gold-hi' : 'text-fg'}`}
           >
             {f.icon} {f.text}
+            {f.gold && (
+              <span className="ml-1 font-semibold text-gold-hi">
+                +≈{f.gold.total}
+                {f.gold.shutdown >= 10 && (
+                  <span className="text-gold"> ({f.gold.shutdown} shutdown)</span>
+                )}
+              </span>
+            )}
           </motion.div>
         ))}
       </AnimatePresence>

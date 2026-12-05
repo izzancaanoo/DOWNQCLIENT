@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { fullBuild } from '@shared/itemSet'
 import { AnimatePresence, motion } from 'framer-motion'
 import { sendItemSet, useBuilds } from '@renderer/lib/builds'
 import { sfx } from '@renderer/lib/sfx'
 import { useGameData } from '@renderer/stores/gameData'
 import { useLcu } from '@renderer/stores/lcu'
 import { toast, toastError } from '@renderer/stores/toast'
-import { BuyOrder, SourceBadge } from '@renderer/components/build/BuildPreview'
+import { BuyOrder, Situational, SourceBadge } from '@renderer/components/build/BuildPreview'
 import { BuildsModal } from '../champ-select/BuildPanel'
 
 /** Build más popular para tu campeón mientras juegas; marca los objetos que ya tienes. */
@@ -23,10 +24,9 @@ export function BuildCard({
   const summonerId = useLcu((s) => s.summoner?.summonerId)
   const [more, setMore] = useState(false)
   const build = result?.builds[0]
-  const done = build
-    ? [build.items.boots, ...build.items.core].filter((id) => owned.has(id)).length
-    : 0
-  const total = build ? build.items.core.length + 1 : 0
+  const full = build ? fullBuild(build) : []
+  const done = full.filter((id) => owned.has(id)).length
+  const total = full.length
 
   return (
     <motion.div
@@ -39,7 +39,7 @@ export function BuildCard({
           <div className="ui-label text-arc">Tu build · {champ?.name}</div>
           {build && (
             <div className="font-ui text-[11px] text-muted">
-              Núcleo {done}/{total}
+              Build {done}/{total}
               {build.winRate !== undefined && <> · {(build.winRate * 100).toFixed(1)}% victorias</>}
             </div>
           )}
@@ -57,13 +57,17 @@ export function BuildCard({
             />
           </div>
           <BuyOrder build={build} owned={owned} compact />
+          <Situational build={build} owned={owned} size="h-6 w-6" />
           <div className="flex gap-2">
             <button
               onClick={() => {
                 if (!summonerId || !champ) return
                 sendItemSet(build, summonerId, champ.name).then(() => {
                   sfx.confirm()
-                  toast('Build enviada a la tienda del juego', 'success')
+                  toast(
+                    'Build guardada en la tienda. El juego carga los conjuntos al empezar, así que la verás en la próxima partida con este campeón.',
+                    'success'
+                  )
                 }, toastError)
               }}
               className="flex-1 rounded-full border border-arc/50 py-1.5 font-ui text-[11px] font-bold uppercase tracking-wider text-arc transition-colors hover:bg-arc/10"

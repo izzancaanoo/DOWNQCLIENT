@@ -30,7 +30,8 @@ import { SkinCarousel } from './SkinCarousel'
 import { LockBurst, SwapPrompt } from './Effects'
 import { BuildButton } from './BuildPanel'
 import { TeamChat } from './TeamChat'
-import { applyRunes, applySpells, autoImportEnabled } from '@renderer/lib/builds'
+import { applyRunes, applySpells, autoImportEnabled, sendItemSet } from '@renderer/lib/builds'
+import { useLcu } from '@renderer/stores/lcu'
 import { toast } from '@renderer/stores/toast'
 
 /** Campeones ya importados automáticamente en esta selección (gameId:campeón). */
@@ -132,6 +133,8 @@ export function ChampSelect(): React.JSX.Element {
       try {
         await applyRunes(build, name)
         await applySpells(build)
+        const summonerId = useLcu.getState().summoner?.summonerId
+        if (summonerId) await sendItemSet(build, summonerId, name).catch(() => {})
         toast(`Build importada: ${build.title}${build.sample ? ' (ejemplo)' : ''}`, 'success')
       } catch (err) {
         toastError(err)

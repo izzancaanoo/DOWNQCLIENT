@@ -1,4 +1,5 @@
 import type { LiveEvent, LivePlayer } from '@shared/types'
+import type { KillGold } from './bounty'
 
 export type Side = 'ORDER' | 'CHAOS'
 
@@ -8,8 +9,12 @@ export interface FeedItem {
   icon: string
   text: string
   side: Side | null
+  /** true si es de tu equipo, false si es del enemigo (null: de nadie) */
+  mine: boolean | null
   /** anuncio grande (multiasesinato, racha, ace…) */
   big?: boolean
+  /** oro estimado que dio un asesinato (y cuánto era shutdown) */
+  gold?: { total: number; shutdown: number; assist: number }
 }
 
 const DRAGON: Record<string, string> = {
@@ -43,7 +48,8 @@ const SPREE: Record<number, [string, string]> = {
 export function buildFeed(
   events: LiveEvent[],
   players: LivePlayer[],
-  localName: string | undefined
+  localName: string | undefined,
+  kills: Map<number, KillGold> = new Map()
 ): FeedItem[] {
   const find = (name?: string): LivePlayer | undefined =>
     name
@@ -66,15 +72,20 @@ export function buildFeed(
   }
   const sideOf = (name?: string): Side | null => find(name)?.team ?? null
   const teamName = (s: Side | null): string =>
-    s === 'ORDER' ? 'el equipo azul' : s === 'CHAOS' ? 'el equipo rojo' : 'un equipo'
+    !s
+      ? 'un equipo'
+      : (local ? s === local.team : s === 'ORDER')
+        ? 'tu equipo'
+        : 'el equipo enemigo'
   /** «Tu compañero» / «Un enemigo» / «Tú» respecto al jugador local. */
   const who = (p: LivePlayer): 'me' | 'ally' | 'enemy' =>
     local && p === local ? 'me' : local && p.team === local.team ? 'ally' : 'enemy'
 
   const streak = new Map<string, number>()
   const out: FeedItem[] = []
-  const push = (e: LiveEvent, item: Omit<FeedItem, 'id' | 'time'>, n = 0): void => {
-    out.push({ id: `${e.EventID}:${n}`, time: e.EventTime, ...item })
+  const push = (e: LiveEvent, item: Omit<FeedItem, 'id' | 'time' | 'mine'>, n = 0): void => {
+    const mine = item.side ? (local ? item.side === local.team : item.side === 'ORDER') : null
+    out.push({ id: `${e.EventID}:${n}`, time: e.EventTime, mine, ...item })
   }
 
   for (const e of events) {
@@ -95,10 +106,12 @@ export function buildFeed(
         })
         break
       case 'ChampionKill': {
+        const k = kills.get(e.EventID)
         push(e, {
-          icon: '⚔',
+          icon: k && k.shutdown >= 50 ? '💰' : '⚔',
           text: `${label(e.KillerName)} ha eliminado a ${label(e.VictimName)}`,
-          side
+          side,
+          gold: k ? { total: k.gold, shutdown: k.shutdown, assist: k.assist } : undefined
         })
         const victim = find(e.VictimName)
         const killer = find(e.KillerName)
