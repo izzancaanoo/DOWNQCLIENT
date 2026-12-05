@@ -1,0 +1,324 @@
+import type {
+  ChatMe,
+  ChatMessage,
+  Conversation,
+  Friend,
+  GameflowPhase
+} from '../../../shared/types'
+import type { World } from './world'
+import {
+  chance,
+  fail,
+  fakePlayer,
+  noContent,
+  ok,
+  pick,
+  rand,
+  randInt,
+  route,
+  uid,
+  type Route
+} from './util'
+
+const TIERS = ['SILVER', 'GOLD', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND']
+const DIVS = ['IV', 'III', 'II', 'I']
+const STATUS_MSGS = [
+  '',
+  '',
+  'Camino a diamante 💎',
+  'DownQChallenge 🏆',
+  'solo duo',
+  'no me hables si pierdo',
+  'main jungla',
+  'GG WP'
+]
+
+const REPLIES = {
+  greet: ['¡Buenas! ¿Qué tal?', 'Eyy, ¿qué pasa?', 'Holaa', '¡Qué pasa máquina!'],
+  play: [
+    'Venga, invítame',
+    'Dame 5 min y entro',
+    'Hoy no puedo, mañana sí',
+    'Va, ¿clasificatoria?',
+    'Si vas mid yo voy jungla'
+  ],
+  question: [
+    'Pues no sé, la verdad',
+    'Yo creo que sí',
+    'Ni idea jaja',
+    'Depende del parche',
+    'Sí, totalmente'
+  ],
+  generic: ['Jajaja', 'Literal', 'Buah', 'Tremendo', 'Ya ves', 'Eso es así', 'xD', 'Confirmo'],
+  ingame: ['Estoy en partida, ahora te digo', 'En game, luego hablamos'],
+  random: [
+    '¿Jugamos una?',
+    '¿Has visto el nuevo parche?',
+    'Me han baneado a mi main otra vez 😭',
+    '¿Duo para el torneo?',
+    'Esta noche hay partido del DownQChallenge'
+  ]
+}
+
+/** Amigos, presencia y chat del invocador simulado. */
+export class SocialModule {
+  private friends: Friend[] = []
+  private conversations = new Map<string, ChatMessage[]>()
+  private me: ChatMe
+
+  constructor(private readonly w: World) {
+    const m = w.me
+    this.me = {
+      id: `${m.puuid}@eu1.pvp.net`,
+      puuid: m.puuid,
+      summonerId: m.summonerId,
+      gameName: m.gameName,
+      gameTag: m.tagLine,
+      availability: 'chat',
+      statusMessage: 'DownQChallenge 🏆',
+      icon: m.profileIconId,
+      lol: { gameStatus: 'outOfGame', rankedLeagueTier: 'GOLD', rankedLeagueDivision: 'II' }
+    }
+    for (let i = 0; i < 16; i++) this.friends.push(this.makeFriend())
+    this.seedConversations()
+  }
+
+  /** Arranca la simulación de presencia y mensajes espontáneos. */
+  start(): void {
+    this.w.every(9000, () => this.drift())
+    const spontaneous = (): void => {
+      this.w.later(rand(60_000, 110_000), () => {
+        const f = pick(this.online())
+        if (f) this.receive(f, pick(REPLIES.random))
+        spontaneous()
+      })
+    }
+    this.w.later(25_000, () => {
+      const f = pick(this.online())
+      if (f) this.receive(f, pick(REPLIES.random))
+      spontaneous()
+    })
+  }
+
+  routes(): Route[] {
+    return [
+      route('GET', '/lol-chat/v1/me', () => ok(this.me)),
+      route('PUT', '/lol-chat/v1/me', ({ body }) => {
+        const b = body as Partial<ChatMe>
+        if (b.availability) this.me.availability = b.availability
+        if (typeof b.statusMessage === 'string')
+          this.me.statusMessage = b.statusMessage.slice(0, 100)
+        this.w.emit('/lol-chat/v1/me', this.me)
+        return ok(this.me)
+      }),
+      route('GET', '/lol-chat/v1/friends', () => ok(this.friends)),
+      route('DELETE', '/lol-chat/v1/friends/:id', ({ params }) => {
+        const f = this.friends.find((x) => x.id === params[0])
+        if (!f) return fail(404, 'Amigo no encontrado')
+        this.friends = this.friends.filter((x) => x !== f)
+        this.w.emit(`/lol-chat/v1/friends/${f.id}`, null, 'Delete')
+        return noContent()
+      }),
+      route('POST', '/lol-chat/v2/friend-requests', ({ body }) => {
+        const b = body as { gameName?: string; tagLine?: string }
+        if (!b.gameName?.trim()) return fail(400, 'Escribe un Riot ID')
+        this.w.later(rand(2500, 4500), () => {
+          const f = this.makeFriend(
+            b.gameName!.trim().slice(0, 16),
+            (b.tagLine || 'EUW').slice(0, 5)
+          )
+          f.availability = 'chat'
+          f.lol.gameStatus = 'outOfGame'
+          this.friends.push(f)
+          this.w.emit(`/lol-chat/v1/friends/${f.id}`, f, 'Create')
+          this.w.later(1500, () => this.receive(f, '¡Gracias por la solicitud! ¿Jugamos?'))
+        })
+        return noContent()
+      }),
+      route('GET', '/lol-chat/v1/conversations', () => ok(this.conversationList())),
+      route('GET', '/lol-chat/v1/conversations/:id/messages', ({ params }) =>
+        ok(this.conversations.get(params[0]) ?? [])
+      ),
+      route('POST', '/lol-chat/v1/conversations/:id/messages', ({ params, body }) => {
+        const text = String((body as { body?: string })?.body ?? '')
+          .trim()
+          .slice(0, 500)
+        if (!text) return fail(400, 'Mensaje vacío')
+        const f = this.friends.find((x) => x.id === params[0])
+        if (!f) return fail(404, 'Conversación no encontrada')
+        const msg = this.add(f.id, this.me.id, text)
+        this.replyTo(f, text)
+        return ok(msg)
+      })
+    ]
+  }
+
+  findBySummonerId(id: number): Friend | undefined {
+    return this.friends.find((f) => f.summonerId === id)
+  }
+
+  /** ¿Puede este amigo unirse a una sala ahora mismo? */
+  isFree(f: Friend): boolean {
+    return f.availability === 'chat' && (f.lol.gameStatus ?? 'outOfGame') === 'outOfGame'
+  }
+
+  setFriendStatus(f: Friend, gameStatus: string): void {
+    f.lol.gameStatus = gameStatus
+    f.availability = gameStatus === 'outOfGame' ? 'chat' : 'dnd'
+    this.w.emit(`/lol-chat/v1/friends/${f.id}`, f)
+  }
+
+  onPhase(phase: GameflowPhase): void {
+    const status: Record<string, string> = {
+      Lobby: 'hosting_RANKED_SOLO_5x5',
+      Matchmaking: 'inQueue',
+      ReadyCheck: 'inQueue',
+      ChampSelect: 'championSelect',
+      GameStart: 'inGame',
+      InProgress: 'inGame'
+    }
+    this.me.lol = { ...this.me.lol, gameStatus: status[phase] ?? 'outOfGame' }
+    this.me.availability = [
+      'Matchmaking',
+      'ReadyCheck',
+      'ChampSelect',
+      'GameStart',
+      'InProgress'
+    ].includes(phase)
+      ? 'dnd'
+      : 'chat'
+    this.w.emit('/lol-chat/v1/me', this.me)
+  }
+
+  // ───────────────────────── interno ─────────────────────────
+
+  private makeFriend(name?: string, tag?: string): Friend {
+    const p = fakePlayer()
+    const r = Math.random()
+    const availability =
+      r < 0.35 ? 'chat' : r < 0.45 ? 'away' : r < 0.6 ? 'dnd' : r < 0.67 ? 'mobile' : 'offline'
+    const gameStatus =
+      availability === 'dnd' ? pick(['inGame', 'inGame', 'championSelect', 'inQueue']) : 'outOfGame'
+    return {
+      id: `${p.puuid}@eu1.pvp.net`,
+      puuid: p.puuid,
+      summonerId: p.summonerId,
+      gameName: name ?? p.gameName,
+      gameTag: tag ?? p.tagLine,
+      availability,
+      icon: p.icon,
+      statusMessage: pick(STATUS_MSGS),
+      lol: {
+        gameStatus,
+        level: String(p.level),
+        championId: gameStatus === 'inGame' ? String(randInt(1, 160)) : '',
+        rankedLeagueTier: pick(TIERS),
+        rankedLeagueDivision: pick(DIVS),
+        timeStamp: String(Date.now() - randInt(1, 30) * 60_000),
+        gameQueueType: 'RANKED_SOLO_5x5'
+      }
+    }
+  }
+
+  private online(): Friend[] {
+    return this.friends.filter((f) => f.availability === 'chat' || f.availability === 'away')
+  }
+
+  /** Cambios de estado espontáneos (alguien entra en partida, se conecta…). */
+  private drift(): void {
+    const f = pick(this.friends)
+    if (!f) return
+    const transitions: Record<string, () => void> = {
+      offline: () => {
+        f.availability = 'chat'
+        f.lol.gameStatus = 'outOfGame'
+      },
+      chat: () => {
+        if (chance(0.5)) {
+          f.availability = 'dnd'
+          f.lol.gameStatus = 'inQueue'
+        } else f.availability = pick(['away', 'offline'])
+      },
+      away: () => (f.availability = pick(['chat', 'offline'])),
+      mobile: () => (f.availability = pick(['offline', 'chat'])),
+      dnd: () => {
+        const next: Record<string, string> = {
+          inQueue: 'championSelect',
+          championSelect: 'inGame',
+          inGame: 'outOfGame'
+        }
+        f.lol.gameStatus = next[f.lol.gameStatus ?? 'inGame'] ?? 'outOfGame'
+        if (f.lol.gameStatus === 'inGame') {
+          f.lol.championId = String(randInt(1, 160))
+          f.lol.timeStamp = String(Date.now())
+        }
+        if (f.lol.gameStatus === 'outOfGame') f.availability = 'chat'
+      }
+    }
+    transitions[f.availability]?.()
+    this.w.emit(`/lol-chat/v1/friends/${f.id}`, f)
+  }
+
+  private add(
+    conversationId: string,
+    fromId: string,
+    body: string,
+    historical = false,
+    at = Date.now()
+  ): ChatMessage {
+    const msg: ChatMessage = {
+      id: uid('m'),
+      body,
+      fromId,
+      isHistorical: historical,
+      timestamp: new Date(at).toISOString(),
+      type: 'chat'
+    }
+    const list = this.conversations.get(conversationId) ?? []
+    list.push(msg)
+    this.conversations.set(conversationId, list)
+    if (!historical)
+      this.w.emit(`/lol-chat/v1/conversations/${conversationId}/messages/${msg.id}`, msg, 'Create')
+    return msg
+  }
+
+  private receive(f: Friend, text: string): void {
+    this.add(f.id, f.id, text)
+  }
+
+  private replyTo(f: Friend, text: string): void {
+    if (f.availability === 'offline' || f.availability === 'mobile') return
+    const t = text.toLowerCase()
+    let pool = REPLIES.generic
+    if (f.availability === 'dnd') pool = REPLIES.ingame
+    else if (/^(hola|buenas|ey|hey|que tal|qué tal)/.test(t)) pool = REPLIES.greet
+    else if (/(juga|partida|duo|dúo|ranked|clasif|lol|game)/.test(t)) pool = REPLIES.play
+    else if (t.includes('?')) pool = REPLIES.question
+    this.w.later(rand(1400, 3600), () => this.receive(f, pick(pool)))
+  }
+
+  private seedConversations(): void {
+    const withFriends = this.friends.slice(0, 3)
+    const scripts = [
+      ['¿Te vienes al DownQChallenge este finde?', 'Claro, ¿a qué hora?', 'Sábado a las 18:00'],
+      ['GG la de ayer', 'Buah, qué remontada'],
+      ['¿Me pasas tus runas de Ahri?', 'Electrocutar con Dominación, de secundaria Brujería']
+    ]
+    withFriends.forEach((f, i) => {
+      let at = Date.now() - (i + 1) * 3_600_000
+      scripts[i].forEach((line, j) => {
+        this.add(f.id, j % 2 === 0 ? f.id : this.me.id, line, true, at)
+        at += 60_000 * (j + 1)
+      })
+    })
+  }
+
+  private conversationList(): Conversation[] {
+    return [...this.conversations.entries()].map(([id, msgs]) => ({
+      id,
+      type: 'chat',
+      unreadMessageCount: 0,
+      lastMessage: msgs[msgs.length - 1] ?? null
+    }))
+  }
+}

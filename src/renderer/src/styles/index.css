@@ -1,0 +1,314 @@
+@import 'tailwindcss';
+
+@import '@fontsource/cinzel/500.css';
+@import '@fontsource/cinzel/700.css';
+@import '@fontsource/chakra-petch/400.css';
+@import '@fontsource/chakra-petch/500.css';
+@import '@fontsource/chakra-petch/600.css';
+@import '@fontsource/chakra-petch/700.css';
+@import '@fontsource-variable/inter/index.css';
+
+@theme {
+  --color-ink: #070a12;
+  --color-ink-2: #0c1220;
+  --color-ink-3: #131c30;
+  --color-gold: #e2b65c;
+  --color-gold-hi: #ffe2a3;
+  --color-gold-lo: #8a6a2c;
+  --color-arc: #5fd4e6;
+  --color-fg: #e8ecf4;
+  --color-muted: #8b95a9;
+  --color-win: #3ad19e;
+  --color-loss: #ff5d6c;
+  --color-line: rgb(214 178 101 / 0.16);
+  --color-line-soft: rgb(160 180 220 / 0.09);
+
+  --font-display: 'Cinzel', ui-serif, Georgia, serif;
+  --font-ui: 'Chakra Petch', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-dq: 14px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-ink text-fg font-sans antialiased;
+    overflow: hidden;
+    user-select: none;
+  }
+  ::selection {
+    background: rgb(226 182 92 / 0.35);
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(226 182 92 / 0.22);
+    border-radius: 99px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(226 182 92 / 0.4);
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-arc);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Texto dorado con degradado, como el "DownQ" de la web. */
+  .text-gold-gradient {
+    background: linear-gradient(
+      180deg,
+      var(--color-gold-hi) 0%,
+      var(--color-gold) 52%,
+      var(--color-gold-lo) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .ui-label {
+    @apply font-ui uppercase tracking-[0.22em] text-[11px] font-semibold;
+  }
+  .panel {
+    @apply rounded-dq border border-line;
+    background: linear-gradient(180deg, rgb(19 28 48 / 0.72), rgb(12 18 32 / 0.72));
+    backdrop-filter: blur(10px);
+  }
+  .drag {
+    -webkit-app-region: drag;
+  }
+  .no-drag {
+    -webkit-app-region: no-drag;
+  }
+}
+
+/* Rayos dorados del fondo */
+@keyframes dq-rays {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+.dq-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 220vmax;
+  height: 220vmax;
+  transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgb(226 182 92 / 0.07) 0deg 3deg,
+    transparent 3deg 15deg
+  );
+  mask-image: radial-gradient(circle at center, black 0%, transparent 42%);
+  animation: dq-rays 240s linear infinite;
+}
+.dq-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--color-line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-line-soft) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 30%, black 10%, transparent 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dq-rays {
+    animation: none;
+  }
+}
+
+/* ───────────────────────── Efectos ───────────────────────── */
+
+@property --dq-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes dq-spin-angle {
+  to {
+    --dq-angle: 360deg;
+  }
+}
+
+@layer components {
+  /* Borde hextech giratorio. Color con --hex-a / --hex-b. */
+  .hex-border {
+    position: relative;
+    isolation: isolate;
+  }
+  .hex-border::before {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    z-index: 2;
+    border-radius: inherit;
+    padding: 1.5px;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--dq-angle),
+      transparent 0 55%,
+      var(--hex-a, var(--color-arc)) 70%,
+      var(--hex-b, var(--color-gold-hi)) 80%,
+      transparent 92%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: dq-spin-angle 2.6s linear infinite;
+  }
+
+  /* Barrido de brillo al pasar el ratón. */
+  .shine {
+    position: relative;
+    overflow: hidden;
+  }
+  .shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgb(255 236 190 / 0.28) 50%,
+      transparent 65%
+    );
+    transform: translateX(-120%);
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .shine:hover::after {
+    transform: translateX(120%);
+  }
+
+  /* Texto dorado con reflejo que recorre las letras. */
+  @keyframes dq-shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+  .text-shimmer {
+    background:
+      linear-gradient(110deg, transparent 35%, rgb(255 250 235 / 0.95) 50%, transparent 65%),
+      linear-gradient(
+        180deg,
+        var(--color-gold-hi) 0%,
+        var(--color-gold) 55%,
+        var(--color-gold-lo) 100%
+      );
+    background-size:
+      250% 100%,
+      100% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: dq-shimmer 5s ease-in-out infinite;
+  }
+}
+
+/* Auroras de fondo. */
+@keyframes dq-aurora-a {
+  0%,
+  100% {
+    transform: translate(-10%, -5%) scale(1);
+  }
+  50% {
+    transform: translate(15%, 10%) scale(1.25);
+  }
+}
+@keyframes dq-aurora-b {
+  0%,
+  100% {
+    transform: translate(10%, 10%) scale(1.2);
+  }
+  50% {
+    transform: translate(-15%, -10%) scale(0.9);
+  }
+}
+.dq-aurora {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+/* Ken Burns para splashes de fondo. */
+@keyframes dq-kenburns {
+  0% {
+    transform: scale(1.08) translate(0, 0);
+  }
+  100% {
+    transform: scale(1.2) translate(-2%, -1.5%);
+  }
+}
+.kenburns {
+  animation: dq-kenburns 28s ease-in-out infinite alternate;
+}
+
+@keyframes dq-dots {
+  0%,
+  20% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.2;
+  }
+}
+.typing-dot {
+  animation: dq-dots 1.2s infinite;
+}
+
+@layer components {
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      rgb(255 255 255 / 0.03) 25%,
+      rgb(255 255 255 / 0.08) 50%,
+      rgb(255 255 255 / 0.03) 75%
+    );
+    background-size: 200% 100%;
+    animation: dq-shimmer 1.6s linear infinite;
+  }
+
+  .glass {
+    background: linear-gradient(180deg, rgb(19 28 48 / 0.62), rgb(10 15 27 / 0.72));
+    backdrop-filter: blur(14px) saturate(1.2);
+    border: 1px solid var(--color-line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hex-border::before,
+  .text-shimmer,
+  .kenburns,
+  .dq-aurora {
+    animation: none;
+  }
+}

@@ -1,0 +1,94 @@
+import { create } from 'zustand'
+import type { Lobby, MatchmakingSearch, ReadyCheck } from '@shared/types'
+import { lcu, lcuGet, onLcuEvent } from '@renderer/lib/lcu'
+import { toastError } from './toast'
+
+interface LobbyStore {
+  lobby: Lobby | null
+  search: MatchmakingSearch | null
+  init(): void
+  refresh(): Promise<void>
+  create(queueId: number): Promise<void>
+  createCustom(name: string, password: string): Promise<void>
+  leave(): Promise<void>
+  setPositions(first: string, second: string): Promise<void>
+  startSearch(): Promise<void>
+  cancelSearch(): Promise<void>
+  accept(): Promise<void>
+  decline(): Promise<void>
+  invite(summonerId: number): Promise<void>
+}
+
+let initialised = false
+const run = (p: Promise<unknown>): Promise<void> => p.then(() => undefined).catch(toastError)
+
+export const useLobby = create<LobbyStore>((set, get) => ({
+  lobby: null,
+  search: null,
+
+  init() {
+    if (initialised) return
+    initialised = true
+    onLcuEvent<Lobby>('/lol-lobby/v2/lobby', (e) => {
+      if (e.uri !== '/lol-lobby/v2/lobby') return
+      set({ lobby: e.eventType === 'Delete' ? null : e.data })
+    })
+    onLcuEvent<MatchmakingSearch>('/lol-matchmaking/v1/search', (e) => {
+      if (e.uri !== '/lol-matchmaking/v1/search') return
+      set({ search: e.eventType === 'Delete' ? null : e.data })
+    })
+    onLcuEvent<ReadyCheck>('/lol-matchmaking/v1/ready-check', (e) => {
+      const s = get().search
+      if (e.eventType === 'Delete' || !s) return
+      set({ search: { ...s, readyCheck: e.data } })
+    })
+  },
+
+  async refresh() {
+    const [lobby, search] = await Promise.allSettled([
+      lcuGet<Lobby>('/lol-lobby/v2/lobby'),
+      lcuGet<MatchmakingSearch>('/lol-matchmaking/v1/search')
+    ])
+    set({
+      lobby: lobby.status === 'fulfilled' ? lobby.value : null,
+      search:
+        search.status === 'fulfilled' && search.value?.searchState !== 'Invalid'
+          ? search.value
+          : null
+    })
+  },
+
+  create: (queueId) => run(lcu('POST', '/lol-lobby/v2/lobby', { queueId })),
+  createCustom: (name, password) =>
+    run(
+      lcu('POST', '/lol-lobby/v2/lobby', {
+        isCustom: true,
+        customGameLobby: {
+          lobbyName: name,
+          lobbyPassword: password,
+          // mutator 6 = draft de torneo
+          configuration: {
+            gameMode: 'CLASSIC',
+            mapId: 11,
+            mutators: { id: 6 },
+            teamSize: 5,
+            spectatorPolicy: 'AllAllowed'
+          }
+        }
+      })
+    ),
+  leave: () => run(lcu('DELETE', '/lol-lobby/v2/lobby')),
+  setPositions: (first, second) =>
+    run(
+      lcu('PUT', '/lol-lobby/v2/lobby/members/localMember/position-preferences', {
+        firstPreference: first,
+        secondPreference: second
+      })
+    ),
+  startSearch: () => run(lcu('POST', '/lol-lobby/v2/lobby/matchmaking/search')),
+  cancelSearch: () => run(lcu('DELETE', '/lol-lobby/v2/lobby/matchmaking/search')),
+  accept: () => run(lcu('POST', '/lol-matchmaking/v1/ready-check/accept')),
+  decline: () => run(lcu('POST', '/lol-matchmaking/v1/ready-check/decline')),
+  invite: (summonerId) =>
+    run(lcu('POST', '/lol-lobby/v2/lobby/invitations', [{ toSummonerId: summonerId }]))
+}))

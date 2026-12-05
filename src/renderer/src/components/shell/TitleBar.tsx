@@ -1,0 +1,153 @@
+import { useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { api } from '@renderer/lib/lcu'
+import { isMuted, setMuted, sfx } from '@renderer/lib/sfx'
+import { clock, queueName } from '@renderer/lib/queues'
+import { useLcu } from '@renderer/stores/lcu'
+import { useLobby } from '@renderer/stores/lobby'
+import { useUi } from '@renderer/stores/ui'
+import { Crest } from '../brand/Crest'
+import { IconClose, IconMinus, IconSquare } from '../icons'
+
+function StatusPill(): React.JSX.Element {
+  const status = useLcu((s) => s.status)
+  const connected = status.state === 'connected'
+  const label = connected ? (status.mock ? 'Modo demo' : 'Conectado') : 'Buscando cliente'
+  const color = connected
+    ? status.mock
+      ? 'var(--color-arc)'
+      : 'var(--color-win)'
+    : 'var(--color-gold)'
+  return (
+    <div className="flex items-center gap-2 rounded-full border border-line-soft bg-ink-2/70 px-3 py-1">
+      <span className="relative flex h-2 w-2">
+        <motion.span
+          className="absolute inset-0 rounded-full"
+          style={{ background: color }}
+          animate={{ scale: [1, 2.6], opacity: [0.7, 0] }}
+          transition={{ duration: 1.8, repeat: Infinity }}
+        />
+        <span className="relative h-2 w-2 rounded-full" style={{ background: color }} />
+      </span>
+      <span className="ui-label text-[10px] text-muted">{label}</span>
+    </div>
+  )
+}
+
+/** Indicador de cola en la barra de título, visible desde cualquier página. */
+function QueueWidget(): React.JSX.Element | null {
+  const { search, lobby, cancelSearch } = useLobby()
+  const phase = useLcu((s) => s.phase)
+  const go = useUi((s) => s.go)
+  const show = phase === 'Matchmaking' && search?.searchState === 'Searching'
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-1 flex justify-center">
+      <AnimatePresence>
+        {show && search && (
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.9 }}
+            className="no-drag hex-border pointer-events-auto flex items-center gap-3 rounded-full bg-ink-2/95 py-1 pl-2 pr-1.5"
+          >
+            <motion.span
+              className="h-4 w-4 rounded-full border-2 border-arc border-t-transparent"
+              animate={{ rotate: 360 }}
+              transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
+            />
+            <button
+              onClick={() => go('play')}
+              className="flex items-center gap-2 font-ui text-[11px]"
+            >
+              <span className="font-semibold uppercase tracking-[0.14em] text-gold-hi">
+                En cola
+              </span>
+              <span className="tabular-nums text-fg">{clock(search.timeInQueue)}</span>
+              <span className="text-muted">/ {clock(search.estimatedQueueTime)}</span>
+              <span className="hidden text-muted lg:inline">
+                · {queueName(lobby?.gameConfig.queueId)}
+              </span>
+            </button>
+            <button
+              onClick={() => void cancelSearch()}
+              className="flex h-5 w-5 items-center justify-center rounded-full text-muted transition-colors hover:bg-loss/20 hover:text-loss"
+              aria-label="Salir de la cola"
+            >
+              <IconClose className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function SoundToggle(): React.JSX.Element {
+  const [muted, set] = useState(isMuted())
+  return (
+    <button
+      className="no-drag flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/5 hover:text-gold-hi"
+      onClick={() => {
+        setMuted(!muted)
+        set(!muted)
+        if (muted) sfx.select()
+      }}
+      title={muted ? 'Activar sonidos' : 'Silenciar sonidos'}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      >
+        <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" fillOpacity=".15" />
+        {muted ? (
+          <path d="m17 9 5 6m0-6-5 6" />
+        ) : (
+          <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+        )}
+      </svg>
+    </button>
+  )
+}
+
+const winBtn =
+  'no-drag flex h-9 w-11 items-center justify-center text-muted transition-colors hover:bg-white/5 hover:text-fg'
+
+export function TitleBar(): React.JSX.Element {
+  return (
+    <header className="drag relative z-40 flex h-9 shrink-0 items-center justify-between border-b border-line-soft bg-ink/85 pl-3 backdrop-blur">
+      <div className="flex items-center gap-2">
+        <motion.div whileHover={{ rotate: [0, -8, 8, 0] }} transition={{ duration: 0.5 }}>
+          <Crest size={16} compact />
+        </motion.div>
+        <span className="font-display text-[13px] font-bold tracking-[0.2em] text-shimmer">
+          DOWNQ
+        </span>
+        <span className="ui-label text-[10px] text-muted">Client</span>
+      </div>
+      <QueueWidget />
+      <div className="flex items-center gap-2">
+        <SoundToggle />
+        <StatusPill />
+        <div className="ml-1 flex">
+          <button className={winBtn} onClick={api.win.minimize} aria-label="Minimizar">
+            <IconMinus className="h-4 w-4" />
+          </button>
+          <button className={winBtn} onClick={api.win.toggleMaximize} aria-label="Maximizar">
+            <IconSquare className="h-3.5 w-3.5" />
+          </button>
+          <button
+            className={`${winBtn} hover:!bg-loss/80 hover:!text-white`}
+            onClick={api.win.close}
+            aria-label="Cerrar"
+          >
+            <IconClose className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </header>
+  )
+}
