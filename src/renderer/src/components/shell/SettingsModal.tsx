@@ -1,0 +1,381 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { motion } from 'framer-motion'
+import type { UpdateStatus } from '@shared/types'
+import { previewMusic, STYLES } from '@renderer/lib/music'
+import { sfx } from '@renderer/lib/sfx'
+import { OVERLAY_WIDGETS, setWidget, useSettings, type MusicStyle } from '@renderer/stores/settings'
+import { Modal } from '../ui/Modal'
+import { ServiceLogo } from './MediaPlayer'
+import { MUSIC_SERVICES } from '@renderer/lib/musicServices'
+import type { MusicLink } from '@shared/types'
+
+function Section({ title, children }: { title: string; children: ReactNode }): React.JSX.Element {
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="ui-label text-[11px] text-arc">{title}</h3>
+      <div className="flex flex-col gap-3 rounded-2xl border border-line-soft bg-ink/50 p-4">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function Toggle({
+  label,
+  hint,
+  on,
+  onChange
+}: {
+  label: string
+  hint?: string
+  on: boolean
+  onChange: (v: boolean) => void
+}): React.JSX.Element {
+  return (
+    <button
+      onClick={() => onChange(!on)}
+      className="flex items-center justify-between gap-4 text-left"
+    >
+      <span>
+        <span className="block font-ui text-sm text-fg">{label}</span>
+        {hint && <span className="block font-ui text-xs text-muted">{hint}</span>}
+      </span>
+      <span
+        className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${on ? 'border-gold bg-gold/80' : 'border-line bg-white/5'}`}
+      >
+        <motion.span
+          className={`absolute top-0.5 h-[18px] w-[18px] rounded-full ${on ? 'bg-ink' : 'bg-muted'}`}
+          animate={{ left: on ? 22 : 2 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+        />
+      </span>
+    </button>
+  )
+}
+
+function Slider({
+  label,
+  value,
+  disabled,
+  min = 0,
+  max = 1,
+  onChange,
+  onRelease
+}: {
+  label: string
+  value: number
+  disabled?: boolean
+  min?: number
+  max?: number
+  onChange: (v: number) => void
+  onRelease?: () => void
+}): React.JSX.Element {
+  return (
+    <label className={`flex items-center gap-4 ${disabled ? 'opacity-40' : ''}`}>
+      <span className="w-28 shrink-0 font-ui text-sm text-fg">{label}</span>
+      <input
+        type="range"
+        min={Math.round(min * 100)}
+        max={Math.round(max * 100)}
+        value={Math.round(value * 100)}
+        disabled={disabled}
+        onChange={(e) => onChange(Number(e.target.value) / 100)}
+        onPointerUp={onRelease}
+        onKeyUp={onRelease}
+        className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-white/10 accent-[var(--color-gold)]"
+      />
+      <span className="w-10 text-right font-ui text-xs tabular-nums text-muted">
+        {Math.round(value * 100)}%
+      </span>
+    </label>
+  )
+}
+
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange
+}: {
+  label: string
+  value: T
+  options: { id: T; label: string }[]
+  onChange: (v: T) => void
+}): React.JSX.Element {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="font-ui text-sm text-fg">{label}</span>
+      <div className="flex gap-1 rounded-full border border-line-soft bg-ink/60 p-1">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            onClick={() => onChange(o.id)}
+            className={`rounded-full px-3 py-1 font-ui text-xs font-semibold ${value === o.id ? 'bg-gold text-ink' : 'text-muted hover:text-fg'}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const STYLE_ICON: Record<MusicStyle, string> = { lofi: '☕', epica: '⚔️', synthwave: '🌆' }
+
+/** Ajustes del launcher (sonido, música, avisos, selección). */
+export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const s = useSettings()
+  const [listening, setListening] = useState<MusicStyle | null>(null)
+  const [update, setUpdate] = useState<UpdateStatus | null>(null)
+
+  useEffect(() => {
+    void window.downq.update.status().then(setUpdate)
+    // Al cerrar, se deja de escuchar la prueba y vuelve la música que tocaba.
+    return () => previewMusic(null)
+  }, [])
+
+  const listen = (style: MusicStyle): void => {
+    const next = listening === style ? null : style
+    setListening(next)
+    previewMusic(next)
+  }
+
+  return (
+    <Modal onClose={onClose} className="flex max-h-[86vh] w-[620px] flex-col">
+      <div className="flex items-center justify-between border-b border-line-soft px-6 py-4">
+        <div>
+          <div className="ui-label text-arc">DownQ Client</div>
+          <h2 className="font-display text-2xl font-bold text-gold-gradient">Ajustes</h2>
+        </div>
+        <button
+          onClick={onClose}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/5 hover:text-fg"
+          title="Cerrar"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
+        <Section title="Música">
+          <Toggle
+            label="Música en la cola y la selección"
+            hint="Cambia con los baneos y se acelera en los últimos 30 segundos."
+            on={s.musicOn}
+            onChange={(v) => s.set({ musicOn: v })}
+          />
+          <Slider
+            label="Volumen"
+            value={s.musicVolume}
+            disabled={!s.musicOn}
+            onChange={(v) => s.set({ musicVolume: v })}
+          />
+          <div className="grid grid-cols-3 gap-3">
+            {(Object.keys(STYLES) as MusicStyle[]).map((id) => {
+              const st = STYLES[id]
+              const chosen = s.musicStyle === id
+              return (
+                <div
+                  key={id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => s.set({ musicStyle: id })}
+                  className={`relative flex cursor-pointer flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors ${chosen ? 'border-gold bg-gold/10' : 'border-line-soft hover:border-gold/50'}`}
+                >
+                  <span className="text-2xl">{STYLE_ICON[id]}</span>
+                  <span
+                    className={`font-display text-base font-bold ${chosen ? 'text-gold-hi' : 'text-fg'}`}
+                  >
+                    {st.label}
+                  </span>
+                  <span className="font-ui text-[11px] leading-snug text-muted">
+                    {st.description}
+                  </span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      listen(id)
+                    }}
+                    className={`mt-1 rounded-full border px-2 py-1 font-ui text-[10px] font-bold uppercase tracking-wider ${listening === id ? 'border-loss text-loss' : 'border-arc/50 text-arc hover:bg-arc/10'}`}
+                  >
+                    {listening === id ? '■ Parar' : '▶ Escuchar'}
+                  </button>
+                  {chosen && (
+                    <span className="absolute right-2 top-2 rounded-full bg-gold px-1.5 font-ui text-[9px] font-bold uppercase text-ink">
+                      Elegida
+                    </span>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </Section>
+
+        <Section title="Tu música">
+          <p className="font-ui text-xs leading-relaxed text-muted">
+            Vincula Spotify o YouTube Music para ver arriba lo que suena y controlarlo (pausa,
+            siguiente, anterior) sin salir del cliente. No hace falta iniciar sesión ni Premium: usa
+            el control multimedia de Windows, el de las teclas ▶/⏭ del teclado.
+          </p>
+          <div className="grid grid-cols-3 gap-3">
+            {([null, 'spotify', 'ytmusic'] as (MusicLink | null)[]).map((id) => {
+              const chosen = s.musicLink === id
+              return (
+                <button
+                  key={id ?? 'none'}
+                  onClick={() => s.set({ musicLink: id })}
+                  className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition-colors ${chosen ? 'border-gold bg-gold/10' : 'border-line-soft hover:border-gold/50'}`}
+                >
+                  {id ? (
+                    <ServiceLogo service={id} className="h-6 w-6 shrink-0" />
+                  ) : (
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line text-xs text-muted">
+                      ✕
+                    </span>
+                  )}
+                  <span className="min-w-0">
+                    <span
+                      className={`block font-ui text-sm font-semibold ${chosen ? 'text-gold-hi' : 'text-fg'}`}
+                    >
+                      {id ? MUSIC_SERVICES[id].name : 'Ninguno'}
+                    </span>
+                    <span className="block font-ui text-[10px] text-muted">
+                      {chosen
+                        ? id
+                          ? 'Vinculado'
+                          : 'Sin vincular'
+                        : id
+                          ? 'Vincular'
+                          : 'Desvincular'}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <Toggle
+            label="Callar la música del cliente mientras suena la tuya"
+            on={s.pauseOwnMusic}
+            onChange={(v) => s.set({ pauseOwnMusic: v })}
+          />
+        </Section>
+
+        <Section title="Efectos de sonido">
+          <Toggle
+            label="Sonidos de la interfaz"
+            hint="Clics, partida encontrada, fijar campeón, avisos…"
+            on={s.sfxOn}
+            onChange={(v) => s.set({ sfxOn: v })}
+          />
+          <Slider
+            label="Volumen"
+            value={s.sfxVolume}
+            disabled={!s.sfxOn}
+            onChange={(v) => s.set({ sfxVolume: v })}
+            onRelease={() => sfx.confirm()}
+          />
+        </Section>
+
+        <Section title="Avisos">
+          <Toggle
+            label="Traer la ventana al frente"
+            hint="Al encontrar partida y cuando te toca banear o elegir."
+            on={s.attention}
+            onChange={(v) => s.set({ attention: v })}
+          />
+          <Toggle
+            label="Animación «TU TURNO»"
+            on={s.turnBanner}
+            onChange={(v) => s.set({ turnBanner: v })}
+          />
+          <Toggle
+            label="Alarma de 10 segundos"
+            hint="Si te toca elegir y quedan 10 s sin haber fijado."
+            on={s.hurryAlarm}
+            onChange={(v) => s.set({ hurryAlarm: v })}
+          />
+        </Section>
+
+        <Section title="Selección de campeones">
+          <Toggle
+            label="Importar la build más popular al fijar"
+            hint="Runas y hechizos de OP.GG automáticamente."
+            on={s.autoImport}
+            onChange={(v) => s.set({ autoImport: v })}
+          />
+          <Choice
+            label="Destello al importar hechizos"
+            value={s.flashKey}
+            options={[
+              { id: 'auto', label: 'Donde lo lleve' },
+              { id: 'D', label: 'En la D' },
+              { id: 'F', label: 'En la F' }
+            ]}
+            onChange={(v) => s.set({ flashKey: v })}
+          />
+        </Section>
+
+        <Section title="Overlay en partida">
+          <Toggle
+            label="Mostrar overlay durante la partida"
+            hint="Ponlo con el juego en «Sin bordes» o «Ventana»: en pantalla completa no se ve. Ctrl+Mayús+O lo oculta o lo muestra."
+            on={s.overlayOn}
+            onChange={(v) => s.set({ overlayOn: v })}
+          />
+          <Slider
+            label="Opacidad"
+            value={s.overlayOpacity}
+            min={0.3}
+            disabled={!s.overlayOn}
+            onChange={(v) => s.set({ overlayOpacity: v })}
+          />
+          <Slider
+            label="Tamaño"
+            value={s.overlayScale}
+            min={0.6}
+            max={1.6}
+            disabled={!s.overlayOn}
+            onChange={(v) => s.set({ overlayScale: v })}
+          />
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            {OVERLAY_WIDGETS.map((w) => (
+              <Toggle
+                key={w.id}
+                label={w.label}
+                hint={w.hint}
+                on={s.overlayWidgets[w.id].on}
+                onChange={(v) => setWidget(w.id, { on: v })}
+              />
+            ))}
+          </div>
+          <button
+            onClick={() => window.downq.overlay.edit(true)}
+            className="self-start rounded-full border border-gold/60 px-4 py-2 font-ui text-xs font-bold uppercase tracking-wider text-gold-hi hover:bg-gold/10"
+          >
+            ✥ Personalizar posiciones
+          </button>
+          <p className="font-ui text-[11px] leading-relaxed text-muted">
+            🛡 Compatible con Vanguard: es una ventana aparte por encima del juego. No se mete en el
+            proceso del juego ni lee su memoria; solo usa los datos oficiales que Riot ofrece a las
+            apps (los mismos que usan Porofessor, Blitz u OP.GG) y no muestra nada que no puedas ver
+            ya en la partida.
+          </p>
+        </Section>
+
+        <div className="flex items-center justify-between pb-1 font-ui text-xs text-muted">
+          <span>
+            Versión {update?.current ?? '—'}
+            {update?.state === 'downloading' && ` · descargando la ${update.version}`}
+            {update?.state === 'ready' && ` · la ${update.version} se instalará al reiniciar`}
+          </span>
+          <button
+            onClick={() => s.reset()}
+            className="rounded-full border border-line px-3 py-1 hover:border-gold/60 hover:text-gold-hi"
+          >
+            Restablecer ajustes
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

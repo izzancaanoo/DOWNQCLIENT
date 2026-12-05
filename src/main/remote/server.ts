@@ -1,3 +1,4 @@
+import { phaseDeadline } from '../../shared/timer'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
@@ -282,7 +283,9 @@ export class RemotePickServer extends EventEmitter {
     const timer = session.timer
     return {
       phase: timer.phase,
-      timeLeftMs: timer.isInfinite ? -1 : Math.max(0, timer.adjustedTimeLeftInPhase),
+      timeLeftMs: timer.isInfinite
+        ? -1
+        : Math.max(0, phaseDeadline(timer, Date.now()) - Date.now()),
       totalMs: timer.totalTimeInPhase,
       myAction: my
         ? { type: my.type, championId: my.championId, isInProgress: my.isInProgress }

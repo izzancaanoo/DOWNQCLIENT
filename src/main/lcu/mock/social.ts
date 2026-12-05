@@ -3,6 +3,7 @@ import type {
   ChatMessage,
   Conversation,
   Friend,
+  FriendGroup,
   GameflowPhase
 } from '../../../shared/types'
 import type { World } from './world'
@@ -31,6 +32,20 @@ const STATUS_MSGS = [
   'no me hables si pierdo',
   'main jungla',
   'GG WP'
+]
+
+/** Lo que escriben los aliados en el chat de la selección. */
+const TEAM_LINES = [
+  'mid o feed',
+  'voy jungla',
+  'si me dejáis voy top',
+  'buenas equipo, gl hf',
+  'no baneéis a mi main porfa',
+  'cambio de rol alguien?',
+  'jugad seguro las primeras',
+  'gg ez ya',
+  'vamos a por la victoria 💪',
+  'yo soy el pick de confianza'
 ]
 
 const REPLIES = {
@@ -63,7 +78,15 @@ const REPLIES = {
 /** Amigos, presencia y chat del invocador simulado. */
 export class SocialModule {
   private friends: Friend[] = []
+  // Carpetas como las del cliente real (la 0 es la general).
+  private groups: FriendGroup[] = [
+    { id: 0, name: '**Default', priority: 0, collapsed: false, isMetaGroup: false },
+    { id: 1, name: 'DownQChallenge', priority: 2, collapsed: false, isMetaGroup: false },
+    { id: 2, name: 'Clash', priority: 1, collapsed: false, isMetaGroup: false }
+  ]
   private conversations = new Map<string, ChatMessage[]>()
+  /** chats de grupo (selección de campeones): id → aliados */
+  private groupChats = new Map<string, { summonerId: number; puuid: string; name: string }[]>()
   private me: ChatMe
 
   constructor(private readonly w: World) {
@@ -80,6 +103,15 @@ export class SocialModule {
       lol: { gameStatus: 'outOfGame', rankedLeagueTier: 'GOLD', rankedLeagueDivision: 'II' }
     }
     for (let i = 0; i < 16; i++) this.friends.push(this.makeFriend())
+    this.friends.forEach((f, i) => {
+      const g = this.groups[i % 5 === 0 ? 2 : i % 3 === 0 ? 0 : 1]
+      Object.assign(f, {
+        groupId: g.id,
+        groupName: g.name,
+        displayGroupId: g.id,
+        displayGroupName: g.name
+      })
+    })
     this.seedConversations()
   }
 
@@ -112,6 +144,7 @@ export class SocialModule {
         return ok(this.me)
       }),
       route('GET', '/lol-chat/v1/friends', () => ok(this.friends)),
+      route('GET', '/lol-chat/v1/friend-groups', () => ok(this.groups)),
       route('DELETE', '/lol-chat/v1/friends/:id', ({ params }) => {
         const f = this.friends.find((x) => x.id === params[0])
         if (!f) return fail(404, 'Amigo no encontrado')
@@ -144,6 +177,33 @@ export class SocialModule {
           .trim()
           .slice(0, 500)
         if (!text) return fail(400, 'Mensaje vacío')
+        const team = this.groupChats.get(params[0])
+        if (team) {
+          const msg = this.add(
+            params[0],
+            this.me.id,
+            text,
+            false,
+            Date.now(),
+            'groupchat',
+            this.me.summonerId
+          )
+          if (team.length && chance(0.6))
+            this.w.later(rand(1500, 4000), () => {
+              const m = pick(team)
+              if (this.groupChats.has(params[0]))
+                this.add(
+                  params[0],
+                  `${m.puuid}@eu1.pvp.net`,
+                  pick(['ok', 'va', 'vale', 'jaja', 'perfecto', 'dale']),
+                  false,
+                  Date.now(),
+                  'groupchat',
+                  m.summonerId
+                )
+            })
+          return ok(msg)
+        }
         const f = this.friends.find((x) => x.id === params[0])
         if (!f) return fail(404, 'Conversación no encontrada')
         const msg = this.add(f.id, this.me.id, text)
@@ -151,6 +211,37 @@ export class SocialModule {
         return ok(msg)
       })
     ]
+  }
+
+  /** Abre el chat de equipo de la selección; los aliados escriben de vez en cuando. */
+  openGroupChat(id: string, team: { summonerId: number; puuid: string; name: string }[]): void {
+    this.groupChats.set(id, team)
+    this.conversations.set(id, [])
+    this.w.emit(`/lol-chat/v1/conversations/${id}`, { id, type: 'championSelect' }, 'Create')
+    const talk = (n: number): void => {
+      if (!n || !team.length) return
+      this.w.later(rand(5000, 14000), () => {
+        if (!this.groupChats.has(id)) return
+        const m = pick(team)
+        this.add(
+          id,
+          `${m.puuid}@eu1.pvp.net`,
+          pick(TEAM_LINES),
+          false,
+          Date.now(),
+          'groupchat',
+          m.summonerId
+        )
+        talk(n - 1)
+      })
+    }
+    talk(randInt(2, 4))
+  }
+
+  closeGroupChat(id: string): void {
+    if (!this.groupChats.delete(id)) return
+    this.conversations.delete(id)
+    this.w.emit(`/lol-chat/v1/conversations/${id}`, null, 'Delete')
   }
 
   findBySummonerId(id: number): Friend | undefined {
@@ -270,15 +361,18 @@ export class SocialModule {
     fromId: string,
     body: string,
     historical = false,
-    at = Date.now()
+    at = Date.now(),
+    type = 'chat',
+    fromSummonerId?: number
   ): ChatMessage {
     const msg: ChatMessage = {
       id: uid('m'),
       body,
       fromId,
+      fromSummonerId,
       isHistorical: historical,
       timestamp: new Date(at).toISOString(),
-      type: 'chat'
+      type
     }
     const list = this.conversations.get(conversationId) ?? []
     list.push(msg)
@@ -322,7 +416,7 @@ export class SocialModule {
   private conversationList(): Conversation[] {
     return [...this.conversations.entries()].map(([id, msgs]) => ({
       id,
-      type: 'chat',
+      type: this.groupChats.has(id) ? 'championSelect' : 'chat',
       unreadMessageCount: 0,
       lastMessage: msgs[msgs.length - 1] ?? null
     }))

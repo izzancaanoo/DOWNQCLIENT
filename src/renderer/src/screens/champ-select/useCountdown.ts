@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ChampSelectTimer } from '@shared/types'
+import { phaseDeadline } from '@shared/timer'
 
 /** Milisegundos restantes de la fase actual, actualizados ~10 veces por segundo. */
 export function useCountdown(
@@ -13,7 +14,7 @@ export function useCountdown(
   }, [])
   if (!timer || timer.isInfinite) return { left: 0, total: 0 }
   return {
-    left: Math.max(0, timer.adjustedTimeLeftInPhase - (now - receivedAt)),
+    left: Math.max(0, phaseDeadline(timer, receivedAt) - now),
     total: timer.totalTimeInPhase
   }
 }

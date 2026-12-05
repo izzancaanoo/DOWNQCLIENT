@@ -40,6 +40,7 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
 
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
+      if (e.target instanceof HTMLInputElement) return
       if (e.key === 'ArrowLeft') move(focus - 1)
       if (e.key === 'ArrowRight') move(focus + 1)
     }

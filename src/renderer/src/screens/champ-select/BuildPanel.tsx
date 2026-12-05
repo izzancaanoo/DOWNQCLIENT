@@ -20,6 +20,7 @@ import { ROLE_LABEL, roleKey, type RoleKey } from '@renderer/components/ui/const
 import { ChampIcon } from '@renderer/components/ui/GameIcons'
 import {
   BuildStats,
+  BuyOrder,
   ItemsPreview,
   RunePreview,
   SkillOrder,
@@ -87,6 +88,7 @@ function BuildCard({
         <SpellsPreview build={build} />
       </div>
       <ItemsPreview build={build} />
+      <BuyOrder build={build} />
       <SkillOrder order={build.skillOrder} />
       <div className="flex flex-wrap gap-2">
         <Button

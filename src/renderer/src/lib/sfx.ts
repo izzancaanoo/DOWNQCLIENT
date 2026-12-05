@@ -2,38 +2,33 @@
  * Sonidos de interfaz sintetizados con WebAudio (sin archivos). Volumen bajo,
  * se pueden silenciar desde la barra de título.
  */
+import { settings, useSettings } from '@renderer/stores/settings'
+
 let ctx: AudioContext | null = null
-let muted = readMuted()
 let master: GainNode | null = null
 
-function readMuted(): boolean {
-  try {
-    return localStorage.getItem('dq-muted') === '1'
-  } catch {
-    return false
-  }
-}
+const level = (): number => 0.32 * settings().sfxVolume
+
+// El volumen cambia al momento al mover el control de Ajustes.
+useSettings.subscribe((s) => {
+  if (master && ctx) master.gain.setTargetAtTime(0.32 * s.sfxVolume, ctx.currentTime, 0.05)
+})
 
 export function isMuted(): boolean {
-  return muted
+  return !settings().sfxOn
 }
 
 export function setMuted(value: boolean): void {
-  muted = value
-  try {
-    localStorage.setItem('dq-muted', value ? '1' : '0')
-  } catch {
-    /* sin almacenamiento */
-  }
+  useSettings.getState().set({ sfxOn: !value })
 }
 
 function audio(): { ctx: AudioContext; out: GainNode } | null {
-  if (muted) return null
+  if (isMuted() || settings().sfxVolume <= 0) return null
   try {
     if (!ctx) {
       ctx = new AudioContext()
       master = ctx.createGain()
-      master.gain.value = 0.22
+      master.gain.value = level()
       master.connect(ctx.destination)
     }
     if (ctx.state === 'suspended') void ctx.resume()
@@ -153,6 +148,22 @@ export const sfx = {
     ;[523, 415, 311].forEach((f, i) =>
       tone(f, 0.35, { type: 'square', gain: 0.05, delay: 0.12 + i * 0.12 })
     )
+  },
+  /** ¡Te toca! Cuerno que sube y golpe. */
+  yourTurn(): void {
+    noise(0.4, 0.3, 0, 500)
+    tone(196, 0.9, { type: 'sawtooth', gain: 0.09, slide: 392 })
+    ;[392, 494, 587, 784].forEach((f, i) =>
+      tone(f, 0.5, { type: 'triangle', gain: 0.2, delay: 0.25 + i * 0.09 })
+    )
+    tone(784, 1.1, { type: 'sine', gain: 0.16, delay: 0.62 })
+  },
+  /** Quedan 10 s: alarma doble. */
+  hurry(): void {
+    for (let i = 0; i < 3; i++) {
+      tone(1175, 0.12, { type: 'square', gain: 0.09, delay: i * 0.28 })
+      tone(880, 0.12, { type: 'square', gain: 0.09, delay: i * 0.28 + 0.13 })
+    }
   },
   error(): void {
     tone(220, 0.16, { type: 'square', gain: 0.06 })

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatMe, ChatMessage, Friend } from '@shared/types'
+import type { ChatMe, ChatMessage, Friend, FriendGroup } from '@shared/types'
 import { lcu, lcuGet, onLcuEvent } from '@renderer/lib/lcu'
 import { sfx } from '@renderer/lib/sfx'
 import { useUi } from './ui'
@@ -8,6 +8,8 @@ import { toastError, useToasts } from './toast'
 interface SocialStore {
   me: ChatMe | null
   friends: Friend[]
+  /** carpetas de amigos del cliente de LoL */
+  groups: FriendGroup[]
   messages: Record<string, ChatMessage[]>
   unread: Record<string, number>
   active: string | null
@@ -27,6 +29,7 @@ const enc = encodeURIComponent
 export const useSocial = create<SocialStore>((set, get) => ({
   me: null,
   friends: [],
+  groups: [],
   messages: {},
   unread: {},
   active: null,
@@ -47,6 +50,18 @@ export const useSocial = create<SocialStore>((set, get) => ({
       const i = friends.findIndex((f) => f.id === e.data.id)
       set({ friends: i < 0 ? [...friends, e.data] : friends.map((f, j) => (j === i ? e.data : f)) })
     })
+    let groupTimer: ReturnType<typeof setTimeout> | null = null
+    const reloadGroups = (): void => {
+      if (groupTimer) clearTimeout(groupTimer)
+      groupTimer = setTimeout(() => {
+        lcuGet<FriendGroup[]>('/lol-chat/v1/friend-groups').then(
+          (groups) => set({ groups }),
+          () => {}
+        )
+      }, 300)
+    }
+    onLcuEvent('/lol-chat/v1/friend-groups', reloadGroups)
+    onLcuEvent('/lol-chat/v1/friend-groups/', reloadGroups)
     onLcuEvent<ChatMessage>('/lol-chat/v1/conversations/', (e) => {
       const m = /^\/lol-chat\/v1\/conversations\/([^/]+)\/messages\/[^/]+$/.exec(e.uri)
       if (!m || e.eventType !== 'Create' || !e.data) return
@@ -56,6 +71,10 @@ export const useSocial = create<SocialStore>((set, get) => ({
       if (list.some((x) => x.id === msg.id)) return
       set({ messages: { ...get().messages, [cid]: [...list, msg] } })
       const fromMe = msg.fromId === get().me?.id
+      // Avisos del sistema (alguien entra o sale del grupo, etc.): nunca se muestran.
+      if (msg.type === 'system' || /^(joined|left)_room$/i.test(msg.body)) return
+      // Los chats de grupo (selección, salas) tienen su propia ventana: aquí solo los privados.
+      if (!get().friends.some((f) => f.id === cid)) return
       const visible = get().active === cid && useUi.getState().route === 'friends'
       if (!fromMe && !visible) {
         set({ unread: { ...get().unread, [cid]: (get().unread[cid] ?? 0) + 1 } })
@@ -71,11 +90,13 @@ export const useSocial = create<SocialStore>((set, get) => ({
   },
 
   async load() {
-    const [me, friends] = await Promise.allSettled([
+    const [me, friends, groups] = await Promise.allSettled([
       lcuGet<ChatMe>('/lol-chat/v1/me'),
-      lcuGet<Friend[]>('/lol-chat/v1/friends')
+      lcuGet<Friend[]>('/lol-chat/v1/friends'),
+      lcuGet<FriendGroup[]>('/lol-chat/v1/friend-groups')
     ])
     set({
+      groups: groups.status === 'fulfilled' && Array.isArray(groups.value) ? groups.value : [],
       me: me.status === 'fulfilled' ? me.value : null,
       friends: friends.status === 'fulfilled' ? friends.value : []
     })

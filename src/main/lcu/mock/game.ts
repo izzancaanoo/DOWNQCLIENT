@@ -52,6 +52,9 @@ interface Sim extends GamePlayer {
   deadUntil: number
   damage: number
   wards: number
+  /** para los multiasesinatos */
+  lastKill?: number
+  multi?: number
 }
 
 const GAME_SECONDS_PER_TICK = 30
@@ -253,7 +256,20 @@ export class GameModule {
     const victims = alive(enemy)
     if (!killers.length || !victims.length) return
     const killer = weighted(killers)
-    const victim = pick(victims)
+    this.kill(killer, pick(victims), team, enemy, alive)
+    // A veces el mismo jugador encadena varias muertes (doble, triple…).
+    while (chance(0.3) && alive(enemy).length && (killer.multi ?? 0) < 5)
+      this.kill(killer, pick(alive(enemy)), team, enemy, alive)
+  }
+
+  private kill(
+    killer: Sim,
+    victim: Sim,
+    team: string,
+    enemy: string,
+    alive: (tm: string) => Sim[]
+  ): void {
+    const killers = alive(team)
     const helpers = killers.filter((s) => s !== killer && chance(0.45)).slice(0, 3)
     const first = !this.events.some((e) => e.EventName === 'ChampionKill')
     killer.kills++
@@ -268,6 +284,10 @@ export class GameModule {
     }
     if (first) this.event('FirstBlood', { KillerName: killer.gameName })
     this.event('ChampionKill', { KillerName: killer.gameName, VictimName: victim.gameName })
+    killer.multi = this.time - (killer.lastKill ?? -99) <= 10 ? (killer.multi ?? 0) + 1 : 1
+    killer.lastKill = this.time
+    if (killer.multi >= 2)
+      this.event('Multikill', { KillerName: killer.gameName, KillStreak: killer.multi })
     if (alive(enemy).length === 0) this.event('Ace', { Acer: killer.gameName })
     for (const s of this.sims) s.damage += randInt(80, 420)
   }
@@ -417,6 +437,8 @@ export class GameModule {
       items: s.items.map((id, slot) => ({
         itemID: id,
         displayName: this.items.get(id)?.name ?? '',
+        price: this.items.get(id)?.priceTotal ?? 0,
+        count: 1,
         slot
       }))
     })

@@ -6,6 +6,7 @@ import {
   incomingSwap,
   localPlayer,
   myAction,
+  NO_BAN,
   takenChampions,
   trustedIds
 } from '@renderer/lib/champSelect'
@@ -28,6 +29,7 @@ import { RuneBar } from './RuneBar'
 import { SkinCarousel } from './SkinCarousel'
 import { LockBurst, SwapPrompt } from './Effects'
 import { BuildButton } from './BuildPanel'
+import { TeamChat } from './TeamChat'
 import { applyRunes, applySpells, autoImportEnabled } from '@renderer/lib/builds'
 import { toast } from '@renderer/stores/toast'
 
@@ -111,7 +113,7 @@ export function ChampSelect(): React.JSX.Element {
     (id: number) => {
       sfx.select()
       setSelected(id)
-      if (canHover) void api.champSelect.hover(id).catch(toastError)
+      if (canHover && id !== NO_BAN) void api.champSelect.hover(id).catch(toastError)
     },
     [canHover]
   )
@@ -159,7 +161,7 @@ export function ChampSelect(): React.JSX.Element {
     }
     setBusy(true)
     try {
-      await api.champSelect.lock(selected)
+      await api.champSelect.lock(selected === NO_BAN ? 0 : selected)
     } catch (err) {
       sfx.error()
       toastError(err)
@@ -185,7 +187,8 @@ export function ChampSelect(): React.JSX.Element {
   const allowed = isBan ? new Set<number>() : trustedIds(pickable, champions)
   const taken = takenChampions(session)
   const selectable =
-    selected > 0 && !taken.has(selected) && (allowed.size === 0 || allowed.has(selected))
+    (isBan && selected === NO_BAN) ||
+    (selected > 0 && !taken.has(selected) && (allowed.size === 0 || allowed.has(selected)))
   // Motivo por el que el botón no actuaría (se explica al pulsarlo en vez de no hacer nada).
   const blocked = !action
     ? 'Todavía no es tu turno'
@@ -265,7 +268,7 @@ export function ChampSelect(): React.JSX.Element {
                     exit={{ opacity: 0, x: -10 }}
                     className="font-display text-xl font-bold text-gold-gradient"
                   >
-                    {championById.get(selected)?.name ?? ''}
+                    {selected === NO_BAN ? 'Sin baneo' : (championById.get(selected)?.name ?? '')}
                   </motion.span>
                 </AnimatePresence>
               </div>
@@ -308,6 +311,7 @@ export function ChampSelect(): React.JSX.Element {
         animate={{ y: 0 }}
         transition={{ delay: 0.3, duration: 0.5 }}
       >
+        <TeamChat session={session} />
         {me && <SpellPicker me={me} gameMode={gameMode} />}
         <RuneBar />
         <BuildButton

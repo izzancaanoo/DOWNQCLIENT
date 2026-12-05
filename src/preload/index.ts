@@ -44,6 +44,19 @@ const api: DownqApi = {
       ipcRenderer.invoke('serf:launch', intento, objetivo, audio),
     test: () => ipcRenderer.invoke('serf:test')
   },
+  overlay: {
+    setGame: (visible) => ipcRenderer.send('overlay:game', visible),
+    edit: (on) => ipcRenderer.send('overlay:edit', on),
+    mode: () => ipcRenderer.invoke('overlay:mode'),
+    onMode: (cb) => listen('overlay:mode', cb)
+  },
+  media: {
+    link: (source) => ipcRenderer.send('media:link', source),
+    command: (cmd) => ipcRenderer.send('media:command', cmd),
+    open: (source) => ipcRenderer.send('media:open', source),
+    state: () => ipcRenderer.invoke('media:state'),
+    onState: (cb) => listen('media:state', cb)
+  },
   update: {
     status: () => ipcRenderer.invoke('update:status'),
     install: () => ipcRenderer.send('update:install'),
@@ -54,6 +67,7 @@ const api: DownqApi = {
     toggleMaximize: () => ipcRenderer.send('win:maximize'),
     close: () => ipcRenderer.send('win:close'),
     openLog: () => ipcRenderer.send('win:open-log'),
+    attention: () => ipcRenderer.send('win:attention'),
     log: (...parts) => ipcRenderer.send('win:log', parts)
   }
 }

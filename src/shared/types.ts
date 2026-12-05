@@ -364,6 +364,19 @@ export interface Friend {
   icon: number
   statusMessage: string
   lol: FriendLolStatus
+  /** carpeta del cliente de LoL («**Default» = General) */
+  groupId?: number
+  groupName?: string
+  displayGroupId?: number
+  displayGroupName?: string
+}
+
+export interface FriendGroup {
+  id: number
+  name: string
+  priority: number
+  collapsed?: boolean
+  isMetaGroup?: boolean
 }
 
 export interface ChatMe {
@@ -498,7 +511,7 @@ export interface LivePlayer {
   respawnTimer: number
   position: string
   scores: { kills: number; deaths: number; assists: number; creepScore: number; wardScore: number }
-  items: { itemID: number; displayName: string; slot: number }[]
+  items: { itemID: number; displayName: string; slot: number; price?: number; count?: number }[]
 }
 
 export interface LiveEvent {
@@ -509,6 +522,11 @@ export interface LiveEvent {
   VictimName?: string
   DragonType?: string
   Acer?: string
+  /** Multikill: 2 doble … 5 penta */
+  KillStreak?: number
+  Assisters?: string[]
+  TurretKilled?: string
+  InhibKilled?: string
 }
 
 export interface LiveGameData {
@@ -555,6 +573,8 @@ export interface Item {
   iconPath: string
   price?: number
   priceTotal?: number
+  /** componentes con los que se fabrica */
+  from?: number[]
 }
 
 // ───────────────────────── DownQChallenge ─────────────────────────
@@ -711,4 +731,26 @@ export interface ReceivedInvitation {
   invitationType?: string
   timestamp?: string
   gameConfig?: { queueId?: number; gameMode?: string; mapId?: number }
+}
+
+/** Servicio de música vinculado en Ajustes. */
+export type MusicLink = 'spotify' | 'ytmusic'
+
+export type MediaCommand = 'toggle' | 'next' | 'prev'
+
+/** Lo que suena en Spotify / YouTube Music (control multimedia de Windows). */
+export interface MediaState {
+  /** false: la app no está abierta o no está reproduciendo nada */
+  active: boolean
+  playing: boolean
+  title: string
+  artist: string
+  album: string
+  /** carátula como data URL */
+  artwork: string | null
+  /** segundos */
+  position: number
+  duration: number
+  /** cuándo se midió la posición (epoch ms), para ir avanzándola */
+  updatedAt: number
 }

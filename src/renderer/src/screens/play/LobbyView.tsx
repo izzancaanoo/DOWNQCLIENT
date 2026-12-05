@@ -251,7 +251,8 @@ function SearchPanel(): React.JSX.Element {
   const { lobby, search, startSearch, cancelSearch } = useLobby()
   const phase = useLcu((s) => s.phase)
   const searching = phase === 'Matchmaking' && search?.searchState === 'Searching'
-  const can = lobby?.canStartActivity
+  const leader = !!lobby?.localMember?.isLeader
+  const can = !!lobby?.canStartActivity && leader
   return (
     <div className="relative flex h-36 items-center justify-center">
       <AnimatePresence mode="wait">
@@ -320,7 +321,9 @@ function SearchPanel(): React.JSX.Element {
             </motion.div>
             {!can && (
               <span className="font-ui text-xs text-muted">
-                Todos los jugadores deben elegir sus posiciones
+                {!leader
+                  ? 'Solo el líder de la sala puede buscar partida'
+                  : 'Todos los jugadores deben elegir sus posiciones'}
               </span>
             )}
           </motion.div>

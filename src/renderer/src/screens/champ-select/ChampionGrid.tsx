@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import type { ChampionSummary, ChampSelectAction, ChampSelectSession } from '@shared/types'
 import { champIcon } from '@renderer/lib/lcu'
-import { normalize, takenChampions, trustedIds } from '@renderer/lib/champSelect'
+import { NO_BAN, normalize, takenChampions, trustedIds } from '@renderer/lib/champSelect'
 import { sfx } from '@renderer/lib/sfx'
 import { useGameData } from '@renderer/stores/gameData'
 import { useChampSelect } from '@renderer/stores/champSelect'
@@ -213,6 +213,40 @@ export function ChampionGrid({ session, action, selected, onSelect }: Props): Re
 
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-x-2.5 gap-y-3">
+          {isBan && !query && (
+            <motion.button
+              onClick={() => onSelect(NO_BAN)}
+              onMouseEnter={() => sfx.hover()}
+              whileHover={{ scale: 1.12, y: -4, zIndex: 5 }}
+              whileTap={{ scale: 0.92 }}
+              className="group relative flex flex-col items-center gap-1 outline-none"
+              title="Ninguno"
+            >
+              <div className="relative flex aspect-square w-full items-center justify-center rounded-lg border border-line-soft bg-ink/80 group-hover:border-loss/80">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-1/2 w-1/2 text-loss/80"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M5.6 5.6l12.8 12.8" />
+                </svg>
+                {selected === NO_BAN && (
+                  <motion.span
+                    layoutId="champ-selection"
+                    className="pointer-events-none absolute -inset-[4px] rounded-[11px] border-2 border-gold shadow-[0_0_26px_rgb(226_182_92/0.8)]"
+                  />
+                )}
+              </div>
+              <span
+                className={`w-full truncate text-center font-ui text-[10px] font-medium tracking-wide ${selected === NO_BAN ? 'text-gold-hi' : 'text-muted'}`}
+              >
+                Ninguno
+              </span>
+            </motion.button>
+          )}
           {list.map((c, i) => (
             <Tile
               key={c.id}

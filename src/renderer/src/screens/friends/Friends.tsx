@@ -309,7 +309,7 @@ function Chat({ friend }: { friend: Friend }): React.JSX.Element {
 }
 
 export function Friends(): React.JSX.Element {
-  const { friends, active, open, unread, addFriend } = useSocial()
+  const { friends, groups, active, open, unread, addFriend } = useSocial()
   const { chatWith } = useUi()
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
@@ -329,6 +329,51 @@ export function Friends(): React.JSX.Element {
     [friends, query]
   )
   const activeFriend = friends.find((f) => f.id === active)
+
+  // Carpetas del cliente de LoL (si las tienes); si no, por estado como antes.
+  const sections = useMemo(() => {
+    const ORDER = { online: 0, ingame: 1, away: 2, offline: 3 }
+    const byStatus = (a: Friend, b: Friend): number =>
+      ORDER[statusGroup(a)] - ORDER[statusGroup(b)] || a.gameName.localeCompare(b.gameName)
+    const custom = groups.filter((g) => !g.name.startsWith('**') && !g.isMetaGroup)
+    if (!custom.length) {
+      return GROUPS.map((g) => ({
+        id: g.id as string,
+        label: g.label as string,
+        list: filtered.filter((f) => statusGroup(f) === g.id),
+        total: 0
+      }))
+    }
+    const groupOf = (f: Friend): number => {
+      const id = f.displayGroupId ?? f.groupId ?? 0
+      return custom.some((g) => g.id === id) ? id : -1
+    }
+    const ordered = [...custom].sort(
+      (a, b) => a.priority - b.priority || a.name.localeCompare(b.name)
+    )
+    const folder = (
+      id: number,
+      label: string
+    ): { id: string; label: string; list: Friend[]; total: number } => {
+      const all = filtered.filter((f) => groupOf(f) === id)
+      return {
+        id: `g${id}`,
+        label,
+        list: all.filter((f) => statusGroup(f) !== 'offline').sort(byStatus),
+        total: all.length
+      }
+    }
+    return [
+      ...ordered.map((g) => folder(g.id, g.name)),
+      folder(-1, 'General'),
+      {
+        id: 'offline',
+        label: 'Desconectados',
+        list: filtered.filter((f) => statusGroup(f) === 'offline').sort(byStatus),
+        total: 0
+      }
+    ]
+  }, [filtered, groups])
 
   const submitAdd = (): void => {
     const [name, tag] = riotId.split('#')
@@ -396,9 +441,9 @@ export function Friends(): React.JSX.Element {
 
           <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
             <LayoutGroup>
-              {GROUPS.map((g) => {
-                const list = filtered.filter((f) => statusGroup(f) === g.id)
-                if (!list.length) return null
+              {sections.map((g) => {
+                const list = g.list
+                if (!list.length && !g.total) return null
                 return (
                   <div key={g.id} className="mb-2">
                     <button
@@ -409,7 +454,9 @@ export function Friends(): React.JSX.Element {
                         className={`h-3 w-3 transition-transform ${collapsed[g.id] ? '-rotate-90' : ''}`}
                       />
                       {g.label}
-                      <span className="text-fg/60">{list.length}</span>
+                      <span className="text-fg/60">
+                        {g.total ? `${list.length}/${g.total}` : list.length}
+                      </span>
                     </button>
                     <AnimatePresence initial={false}>
                       {!collapsed[g.id] && (

@@ -118,7 +118,8 @@ export const useLobby = create<LobbyStore>((set, get) => ({
             mapId: 11,
             mutators: { id: 1 },
             spectatorPolicy: 'AllAllowed',
-            teamSize: 1
+            // Hasta 5 jugadores: puedes invitar a tus amigos a entrenar contigo.
+            teamSize: 5
           }
         }
       })

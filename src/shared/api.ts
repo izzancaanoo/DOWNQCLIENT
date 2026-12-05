@@ -6,6 +6,9 @@ import type {
   LcuEvent,
   LcuResponse,
   LcuStatus,
+  MediaCommand,
+  MediaState,
+  MusicLink,
   RemoteInfo,
   SerfLaunchResult,
   SerfState,
@@ -58,6 +61,24 @@ export interface DownqApi {
     /** Envía una prueba a tu OBS. */
     test(): Promise<{ ok: boolean; error?: string }>
   }
+  overlay: {
+    /** Mostrar el overlay (hay partida y está activado en Ajustes). */
+    setGame(visible: boolean): void
+    /** Modo para mover los elementos del overlay. */
+    edit(on: boolean): void
+    mode(): Promise<'play' | 'edit'>
+    onMode(cb: (mode: 'play' | 'edit') => void): () => void
+  }
+  /** Spotify / YouTube Music a través del control multimedia de Windows. */
+  media: {
+    /** Qué servicio seguir (null para desvincular). */
+    link(source: MusicLink | null): void
+    command(cmd: MediaCommand): void
+    /** Abre la app o la web del servicio. */
+    open(source: MusicLink): void
+    state(): Promise<MediaState | null>
+    onState(cb: (s: MediaState | null) => void): () => void
+  }
   update: {
     status(): Promise<UpdateStatus>
     /** Cierra la app, instala la actualización descargada y la vuelve a abrir. */
@@ -70,6 +91,8 @@ export interface DownqApi {
     close(): void
     /** Muestra el archivo de registro en el explorador. */
     openLog(): void
+    /** Saca la ventana al frente y la hace parpadear en la barra de tareas. */
+    attention(): void
     /** Apunta una línea en downq.log (errores y diagnóstico de la interfaz). */
     log(...parts: unknown[]): void
   }

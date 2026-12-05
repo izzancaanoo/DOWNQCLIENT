@@ -188,7 +188,7 @@ export class LobbyModule {
       gameConfig: {
         queueId,
         isCustom: custom,
-        maxLobbySize: custom ? (cfg?.gameMode === 'PRACTICETOOL' ? 1 : 10) : q.maxLobbySize,
+        maxLobbySize: custom ? (cfg?.gameMode === 'PRACTICETOOL' ? 5 : 10) : q.maxLobbySize,
         showPositionSelector: custom ? false : q.positions,
         gameMode: custom ? (cfg?.gameMode ?? 'CLASSIC') : q.gameMode,
         mapId: custom ? (cfg?.mapId ?? 11) : q.mapId,
@@ -292,9 +292,12 @@ export class LobbyModule {
       l.invitations.push(inv)
       this.w.later(rand(1800, 4200), () => {
         if (this.lobby !== l) return
-        const full = l.gameConfig.isCustom
-          ? l.gameConfig.customTeam100.length + l.gameConfig.customTeam200.length >= 10
-          : l.members.length >= l.gameConfig.maxLobbySize
+        const practice = l.gameConfig.gameMode === 'PRACTICETOOL'
+        const full = practice
+          ? l.gameConfig.customTeam100.length >= 5
+          : l.gameConfig.isCustom
+            ? l.gameConfig.customTeam100.length + l.gameConfig.customTeam200.length >= 10
+            : l.members.length >= l.gameConfig.maxLobbySize
         if (!this.w.social.isFree(f) || full || chance(0.12)) {
           inv.state = 'Declined'
         } else {
@@ -312,7 +315,9 @@ export class LobbyModule {
           l.members.push(m)
           if (l.gameConfig.isCustom) {
             const team =
-              l.gameConfig.customTeam100.length <= l.gameConfig.customTeam200.length ? 100 : 200
+              practice || l.gameConfig.customTeam100.length <= l.gameConfig.customTeam200.length
+                ? 100
+                : 200
             ;(team === 100 ? l.gameConfig.customTeam100 : l.gameConfig.customTeam200).push({
               ...m,
               teamId: team
@@ -623,12 +628,14 @@ export class LobbyModule {
       return list
     }
     if (l.gameConfig.gameMode === 'PRACTICETOOL') {
-      // Herramienta de práctica: selección a ciegas tú solo.
+      // Herramienta de práctica: selección a ciegas con los que estéis en la sala.
       await this.w.champSelect.start({
         mode: 'blind',
         queueId: CUSTOM_QUEUE,
         isCustom: true,
-        allies: [participant(this.local()!, 'middle', true)],
+        allies: l.gameConfig.customTeam100.map((m, i) =>
+          participant(m, POSITIONS[i % 5], m.summonerId === id)
+        ),
         enemies: [],
         side: 'blue'
       })

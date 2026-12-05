@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useSettings } from '@renderer/stores/settings'
 import { AnimatePresence, motion } from 'framer-motion'
 import { sfx } from '@renderer/lib/sfx'
 import { queueName } from '@renderer/lib/queues'
@@ -19,6 +20,7 @@ export function ReadyCheck(): React.JSX.Element | null {
 
   useEffect(() => {
     sfx.matchFound()
+    if (useSettings.getState().attention) window.downq.win.attention()
     const t = setInterval(() => {
       if (useLobby.getState().search?.readyCheck.playerResponse === 'None') sfx.matchFound()
     }, 3000)

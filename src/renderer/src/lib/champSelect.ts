@@ -13,6 +13,9 @@ export const POSITION_LABEL: Record<string, string> = {
   utility: 'Support'
 }
 
+/** Valor de «selected» para banear a nadie (en la LCU se fija la acción con championId 0). */
+export const NO_BAN = -1
+
 export const flatActions = (s: ChampSelectSession): ChampSelectAction[] => s.actions.flat()
 
 /** Misma regla que el main: acción en curso del jugador local, o su pick si estamos en planificación. */

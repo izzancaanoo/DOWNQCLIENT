@@ -1,8 +1,15 @@
-import { app, shell, BrowserWindow, ipcMain, protocol } from 'electron'
+import { app, shell, BrowserWindow, globalShortcut, ipcMain, protocol } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import type { HttpMethod, LcuEvent, LcuStatus, RemoteInfo, UpdateStatus } from '../shared/types'
+import type {
+  HttpMethod,
+  LcuEvent,
+  LcuStatus,
+  MediaState,
+  RemoteInfo,
+  UpdateStatus
+} from '../shared/types'
 import { LcuService } from './lcu/service'
 import { ChampSelectService } from './champselect'
 import { RemotePickServer } from './remote/server'
@@ -12,6 +19,8 @@ import { SerfService } from './serf'
 import { ChampionPositions } from './positions'
 import { log, logFile } from './log'
 import { Updater } from './updater'
+import { Overlay } from './overlay'
+import { MediaBridge } from './media'
 
 // Modo demo: `DOWNQ_MOCK=1` o argumento `--mock`. También se activa desde la UI.
 const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--mock')
@@ -23,6 +32,8 @@ const builds = new BuildsService(lcu)
 const serf = new SerfService(lcu)
 const positions = new ChampionPositions(lcu)
 const updater = new Updater()
+const media = new MediaBridge()
+const overlay = new Overlay(loadRenderer, join(__dirname, '../preload/index.js'))
 
 let mainWindow: BrowserWindow | null = null
 /** Prefijos de eventos LCU que el renderer quiere recibir. */
@@ -38,6 +49,15 @@ protocol.registerSchemesAsPrivileged([
 
 function send(channel: string, payload: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
+}
+
+/** Carga la interfaz (con `#overlay` para la ventana del overlay). */
+function loadRenderer(w: BrowserWindow, hash = ''): void {
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    void w.loadURL(process.env['ELECTRON_RENDERER_URL'] + (hash ? `#${hash}` : ''))
+  } else {
+    void w.loadFile(join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined)
+  }
 }
 
 function createWindow(): void {
@@ -60,18 +80,20 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
-  mainWindow.on('closed', () => (mainWindow = null))
+  mainWindow.on('focus', () => mainWindow?.flashFrame(false))
+  mainWindow.on('closed', () => {
+    mainWindow = null
+    // Sin la ventana principal, el overlay tampoco tiene sentido (y no debe dejar la app abierta).
+    overlay.destroy()
+    media.stop()
+  })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     if (/^https?:\/\//.test(details.url)) void shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-  }
+  loadRenderer(mainWindow)
 }
 
 /** Apunta (una vez por ruta y código) las peticiones a la LCU que fallan. */
@@ -145,6 +167,34 @@ function registerIpc(): void {
     else mainWindow.maximize()
   })
   ipcMain.on('win:close', () => mainWindow?.close())
+  ipcMain.on('overlay:game', (_e, visible: boolean) => overlay.setGame(Boolean(visible)))
+  ipcMain.on('overlay:edit', (_e, on: boolean) => overlay.setEditing(Boolean(on)))
+  ipcMain.handle('overlay:mode', () => overlay.mode)
+
+  ipcMain.on('media:link', (_e, source: unknown) =>
+    media.link(source === 'spotify' || source === 'ytmusic' ? source : null)
+  )
+  ipcMain.on('media:command', (_e, cmd: unknown) => {
+    if (cmd === 'toggle' || cmd === 'next' || cmd === 'prev') media.command(cmd)
+  })
+  ipcMain.on('media:open', (_e, source: unknown) => {
+    if (source === 'spotify' || source === 'ytmusic') media.open(source)
+  })
+  ipcMain.handle('media:state', () => media.state)
+  media.on('state', (s: MediaState | null) => send('media:state', s))
+
+  // Trae la ventana al frente (partida encontrada, te toca banear/elegir…).
+  ipcMain.on('win:attention', () => {
+    const w = mainWindow
+    if (!w) return
+    if (w.isMinimized()) w.restore()
+    w.show()
+    w.setAlwaysOnTop(true, 'screen-saver')
+    w.moveTop()
+    w.focus()
+    setTimeout(() => w.setAlwaysOnTop(false), 1200)
+    if (!w.isFocused()) w.flashFrame(true)
+  })
   ipcMain.on('win:log', (_e, parts: unknown) => {
     if (Array.isArray(parts)) log('ui', ...parts.slice(0, 8).map((p) => String(p).slice(0, 600)))
   })
@@ -168,6 +218,7 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
+  overlay.registerHotkey()
   log(`DownQ Client ${app.getVersion()} · ${process.platform} · demo=${startMock}`)
   electronApp.setAppUserModelId('gg.downq.client')
 
@@ -201,6 +252,8 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
+
+app.on('will-quit', () => globalShortcut.unregisterAll())
 
 app.on('window-all-closed', () => {
   void remote.stop()

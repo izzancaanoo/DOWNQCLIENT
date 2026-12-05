@@ -212,7 +212,7 @@ export function CustomLobby(): React.JSX.Element {
   )
 }
 
-/** Sala de la Herramienta de práctica: solo tú, sin equipos ni bots. */
+/** Sala de la Herramienta de práctica: tú y hasta 4 amigos, sin rivales ni bots. */
 function PracticeLobby({
   leader,
   onLeave
@@ -220,9 +220,15 @@ function PracticeLobby({
   leader: boolean
   onLeave: () => Promise<void>
 }): React.JSX.Element {
+  const lobby = useLobby((s) => s.lobby)
   const summoner = useLcu((s) => s.summoner)
   const [starting, setStarting] = useState(false)
+  const [inviting, setInviting] = useState(false)
   useBackdrop(champSplash(84), 0.3, 'arc')
+
+  const members = lobby?.members ?? []
+  const pending = (lobby?.invitations ?? []).filter((i) => i.state === 'Pending')
+  const max = Math.max(5, members.length)
 
   const start = async (): Promise<void> => {
     setStarting(true)
@@ -235,8 +241,11 @@ function PracticeLobby({
   }
 
   return (
-    <div className="relative flex h-full flex-col items-center justify-center gap-8 px-10 py-7">
-      <div className="absolute right-10 top-7">
+    <div className="relative flex h-full flex-col items-center justify-center gap-7 px-10 py-7">
+      <div className="absolute right-10 top-7 flex gap-3">
+        <Button variant="arc" size="sm" onClick={() => setInviting((v) => !v)}>
+          Invitar amigos
+        </Button>
         <Button variant="ghost" size="sm" onClick={() => void onLeave()}>
           Salir
         </Button>
@@ -247,32 +256,65 @@ function PracticeLobby({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: EASE }}
       >
-        <div className="ui-label text-arc">Grieta del Invocador · Tú solo</div>
+        <div className="ui-label text-arc">Grieta del Invocador · Hasta 5 jugadores</div>
         <h1 className="font-display text-5xl font-bold text-gold-gradient">
           Herramienta de práctica
         </h1>
         <p className="mx-auto mt-3 max-w-md text-sm text-fg/70">
-          Oro y nivel a tu gusto, reaparición instantánea y monstruos de prueba. Elige campeón y a
-          entrenar.
+          Oro y nivel a tu gusto, reaparición instantánea y monstruos de prueba. Entrena solo o
+          invita a tus amigos.
         </p>
       </motion.div>
 
-      <motion.div
-        className="glass hex-border flex items-center gap-4 rounded-2xl px-6 py-4"
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 0.15, duration: 0.5, ease: EASE }}
-      >
-        <Avatar icon={summoner?.profileIconId ?? 29} size={56} level={summoner?.summonerLevel} />
-        <div>
-          <div className="font-display text-xl font-bold text-gold-hi">
-            {summoner?.gameName ?? 'Tú'}
-          </div>
-          <div className="font-ui text-xs text-muted">Listo para entrenar</div>
-        </div>
-      </motion.div>
+      <div className="flex gap-3">
+        {Array.from({ length: max }, (_, i) => {
+          const m = members[i]
+          const isMe = m?.summonerId === summoner?.summonerId
+          return (
+            <motion.div
+              key={m?.summonerId ?? `free-${i}`}
+              layout
+              initial={{ opacity: 0, y: 16, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ delay: i * 0.06, duration: 0.45, ease: EASE }}
+              className={`flex h-40 w-32 flex-col items-center justify-center gap-2 rounded-2xl border px-2 text-center ${
+                m
+                  ? isMe
+                    ? 'glass hex-border border-gold/60'
+                    : 'glass border-line'
+                  : 'border-dashed border-line-soft'
+              }`}
+            >
+              {m ? (
+                <>
+                  <Avatar icon={m.summonerIconId} size={56} level={m.summonerLevel} />
+                  <div className="w-full truncate font-ui text-sm font-semibold text-gold-hi">
+                    {m.isLeader && <span className="text-gold">♛ </span>}
+                    {m.gameName ?? m.summonerName}
+                  </div>
+                  <div className="font-ui text-[10px] uppercase tracking-wider text-muted">
+                    {isMe ? 'Tú' : 'Listo'}
+                  </div>
+                </>
+              ) : (
+                <button
+                  onClick={() => setInviting(true)}
+                  className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted hover:text-gold-hi"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full border border-current text-2xl">
+                    +
+                  </span>
+                  <span className="font-ui text-[10px] uppercase tracking-wider">
+                    {pending[i - members.length] ? 'Invitado…' : 'Invitar'}
+                  </span>
+                </button>
+              )}
+            </motion.div>
+          )
+        })}
+      </div>
 
-      {leader && (
+      {leader ? (
         <Button
           variant="hextech"
           size="xl"
@@ -282,7 +324,20 @@ function PracticeLobby({
         >
           {starting ? 'Entrando…' : 'Empezar'}
         </Button>
+      ) : (
+        <motion.div
+          className="flex items-center gap-3 font-ui text-sm text-muted"
+          animate={{ opacity: [0.5, 1, 0.5] }}
+          transition={{ duration: 2, repeat: Infinity }}
+        >
+          <span className="h-2 w-2 rounded-full bg-arc" />
+          Esperando a que el líder empiece…
+        </motion.div>
       )}
+
+      <AnimatePresence>
+        {inviting && <InvitePanel onClose={() => setInviting(false)} />}
+      </AnimatePresence>
     </div>
   )
 }

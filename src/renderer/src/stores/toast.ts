@@ -30,5 +30,17 @@ export const useToasts = create<ToastStore>((set, get) => ({
 }))
 
 export const toast = (text: string, kind?: ToastKind): void => useToasts.getState().push(text, kind)
-export const toastError = (err: unknown): void =>
-  toast(err instanceof Error ? err.message : String(err), 'error')
+/** Mensajes internos del cliente de LoL que no aportan nada al jugador. */
+const NOISE =
+  /permission|not (the )?(party )?leader|joined_room|left_room|(join|left|leave)[ _-]?(group|room)/i
+
+export const toastError = (err: unknown): void => {
+  const text = err instanceof Error ? err.message : String(err)
+  const status = (err as { status?: number })?.status
+  if (status === 403 || NOISE.test(text)) {
+    // No se enseña, pero queda en el registro por si hace falta.
+    window.downq?.win.log('aviso oculto', status ?? '', text)
+    return
+  }
+  toast(text, 'error')
+}

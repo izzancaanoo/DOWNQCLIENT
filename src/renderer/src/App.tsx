@@ -16,6 +16,7 @@ import { Toasts } from './components/shell/Toasts'
 import { Invitations } from './components/shell/Invitations'
 import { UpdateBanner } from './components/shell/UpdateBanner'
 import { ErrorBoundary } from './components/shell/ErrorBoundary'
+import { Director } from './components/shell/Director'
 import { Connecting } from './screens/Connecting'
 import { Home } from './screens/Home'
 import { RemotePick } from './screens/RemotePick'
@@ -148,6 +149,7 @@ export default function App(): React.JSX.Element {
         {connected && phase === 'ReadyCheck' && <ReadyCheck key="ready" />}
       </AnimatePresence>
       {connected && <Invitations />}
+      {connected && <Director />}
       <UpdateBanner />
       <Toasts />
       <AnimatePresence>{intro && <Intro onDone={endIntro} />}</AnimatePresence>

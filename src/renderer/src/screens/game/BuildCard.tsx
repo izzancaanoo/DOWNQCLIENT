@@ -5,12 +5,7 @@ import { sfx } from '@renderer/lib/sfx'
 import { useGameData } from '@renderer/stores/gameData'
 import { useLcu } from '@renderer/stores/lcu'
 import { toast, toastError } from '@renderer/stores/toast'
-import {
-  ItemsPreview,
-  RunePreview,
-  SkillOrder,
-  SourceBadge
-} from '@renderer/components/build/BuildPreview'
+import { BuyOrder, SourceBadge } from '@renderer/components/build/BuildPreview'
 import { BuildsModal } from '../champ-select/BuildPanel'
 
 /** Build más popular para tu campeón mientras juegas; marca los objetos que ya tienes. */
@@ -35,7 +30,7 @@ export function BuildCard({
 
   return (
     <motion.div
-      className="glass flex flex-col gap-3 rounded-[18px] p-4"
+      className="glass flex shrink-0 flex-col gap-2.5 rounded-[18px] p-3.5"
       initial={{ opacity: 0, y: -14 }}
       animate={{ opacity: 1, y: 0 }}
     >
@@ -61,11 +56,7 @@ export function BuildCard({
               transition={{ duration: 0.8 }}
             />
           </div>
-          <div className="origin-left scale-[0.92]">
-            <ItemsPreview build={build} owned={owned} />
-          </div>
-          <RunePreview build={build} size="sm" />
-          <SkillOrder order={build.skillOrder} />
+          <BuyOrder build={build} owned={owned} compact />
           <div className="flex gap-2">
             <button
               onClick={() => {

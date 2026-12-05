@@ -224,6 +224,13 @@ export class ChampSelectModule {
     for (const c of this.cells) {
       if (c.ally && !c.isLocal && cfg.mode === 'ranked') c.intent = this.choose(c, 'pick')
     }
+    this.chatId = `c1~${this.gameId}@champ-select.eu1.pvp.net`
+    this.w.social.openGroupChat(
+      this.chatId,
+      this.cells
+        .filter((c) => c.ally && !c.isLocal && !c.isBot)
+        .map((c) => ({ summonerId: c.summonerId, puuid: c.puuid, name: c.gameName }))
+    )
     this.w.setPhase('ChampSelect')
     if (cfg.mode === 'ranked') this.enter('PLANNING', MS.planning)
     else this.startGroup(0)
@@ -231,7 +238,11 @@ export class ChampSelectModule {
     this.loop = this.w.every(200, () => this.step())
   }
 
+  private chatId = ''
+
   stop(): void {
+    if (this.chatId) this.w.social.closeGroupChat(this.chatId)
+    this.chatId = ''
     this.w.cancel(this.loop)
     this.loop = null
     if (this.active) {
@@ -501,6 +512,8 @@ export class ChampSelectModule {
         a.championId = id
       }
     }
+    // Baneo «Ninguno»: championId 0 quita el campeón marcado.
+    if (body.championId === 0 && a.type === 'ban') a.championId = 0
     if (body.completed) {
       if (!a.isInProgress) return fail(409, 'Todavía no es tu turno')
       if (a.type === 'pick' && !a.championId) return fail(400, 'Elige un campeón primero')
@@ -812,7 +825,6 @@ export class ChampSelectModule {
             )
             .map((a) => a.championId)
         : []
-    const now = Date.now()
     return {
       gameId: this.gameId,
       localPlayerCellId: me.cellId,
@@ -834,8 +846,9 @@ export class ChampSelectModule {
       timer: {
         phase: this.phase,
         totalTimeInPhase: this.phaseLength,
-        adjustedTimeLeftInPhase: Math.max(0, this.phaseLength - (now - this.phaseStart)),
-        internalNowInEpochMs: now,
+        // Como el cliente real: el tiempo restante está calculado al empezar la fase, no ahora.
+        adjustedTimeLeftInPhase: this.phaseLength,
+        internalNowInEpochMs: this.phaseStart,
         isInfinite: false
       }
     }

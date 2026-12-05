@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { api } from '@renderer/lib/lcu'
-import { isMuted, setMuted, sfx } from '@renderer/lib/sfx'
+import { sfx } from '@renderer/lib/sfx'
+import { useSettings } from '@renderer/stores/settings'
+import { SettingsModal } from './SettingsModal'
+import { MediaPlayer } from './MediaPlayer'
 import { clock, queueName } from '@renderer/lib/queues'
 import { useLcu } from '@renderer/stores/lcu'
 import { useLobby } from '@renderer/stores/lobby'
@@ -83,16 +86,16 @@ function QueueWidget(): React.JSX.Element | null {
 }
 
 function SoundToggle(): React.JSX.Element {
-  const [muted, set] = useState(isMuted())
+  const on = useSettings((s) => s.sfxOn)
+  const set = useSettings((s) => s.set)
   return (
     <button
       className="no-drag flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/5 hover:text-gold-hi"
       onClick={() => {
-        setMuted(!muted)
-        set(!muted)
-        if (muted) sfx.select()
+        set({ sfxOn: !on })
+        if (!on) setTimeout(() => sfx.select(), 0)
       }}
-      title={muted ? 'Activar sonidos' : 'Silenciar sonidos'}
+      title={on ? 'Silenciar efectos de sonido' : 'Activar efectos de sonido'}
     >
       <svg
         viewBox="0 0 24 24"
@@ -103,13 +106,67 @@ function SoundToggle(): React.JSX.Element {
         strokeLinecap="round"
       >
         <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" fillOpacity=".15" />
-        {muted ? (
+        {!on ? (
           <path d="m17 9 5 6m0-6-5 6" />
         ) : (
           <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
         )}
       </svg>
     </button>
+  )
+}
+
+function MusicToggle(): React.JSX.Element {
+  const on = useSettings((s) => s.musicOn)
+  const set = useSettings((s) => s.set)
+  return (
+    <button
+      className={`no-drag flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-white/5 hover:text-gold-hi ${on ? 'text-muted' : 'text-muted/40'}`}
+      onClick={() => set({ musicOn: !on })}
+      title={on ? 'Quitar la música' : 'Poner música'}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      >
+        <path d="M9 18V6l10-2v12" />
+        <circle cx="6.5" cy="18" r="2.5" fill="currentColor" fillOpacity=".15" />
+        <circle cx="16.5" cy="16" r="2.5" fill="currentColor" fillOpacity=".15" />
+        {!on && <path d="M3 3l18 18" />}
+      </svg>
+    </button>
+  )
+}
+
+function SettingsButton(): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <motion.button
+        whileHover={{ rotate: 60 }}
+        className="no-drag flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/5 hover:text-gold-hi"
+        onClick={() => setOpen(true)}
+        title="Ajustes"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </svg>
+      </motion.button>
+      <AnimatePresence>{open && <SettingsModal onClose={() => setOpen(false)} />}</AnimatePresence>
+    </>
   )
 }
 
@@ -153,8 +210,11 @@ export function TitleBar(): React.JSX.Element {
       </div>
       <QueueWidget />
       <div className="flex items-center gap-2">
+        <MediaPlayer />
         <LogButton />
+        <MusicToggle />
         <SoundToggle />
+        <SettingsButton />
         <StatusPill />
         <div className="ml-1 flex">
           <button className={winBtn} onClick={api.win.minimize} aria-label="Minimizar">

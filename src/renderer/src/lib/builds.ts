@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { BuildsResult, ChampionBuild, RunePage } from '@shared/types'
+import { useSettings } from '@renderer/stores/settings'
 import { api, lcu, lcuGet } from './lcu'
 
 export const PAGE_PREFIX = 'DownQ · '
@@ -32,11 +33,40 @@ export async function applyRunes(build: ChampionBuild, championName: string): Pr
   }
 }
 
-export function applySpells(build: ChampionBuild): Promise<unknown> {
-  return lcu('PATCH', '/lol-champ-select/v1/session/my-selection', {
-    spell1Id: build.spells[0],
-    spell2Id: build.spells[1]
-  })
+const FLASH = 4
+const FLASH_KEY = 'dq-flash-key'
+
+/** Tecla en la que sueles llevar Destello: 'D' (spell1) o 'F' (spell2). */
+function flashSlot(
+  current: { spell1Id?: number; spell2Id?: number } | undefined
+): 'D' | 'F' | null {
+  let slot: 'D' | 'F' | null = null
+  if (current?.spell1Id === FLASH) slot = 'D'
+  else if (current?.spell2Id === FLASH) slot = 'F'
+  try {
+    if (slot) localStorage.setItem(FLASH_KEY, slot)
+    else slot = (localStorage.getItem(FLASH_KEY) as 'D' | 'F' | null) ?? null
+  } catch {
+    /* sin almacenamiento */
+  }
+  return slot
+}
+
+/**
+ * Pone los hechizos de la build respetando en qué tecla llevas Destello (la que tienes ahora
+ * en la selección o, si no lo llevas, la última que usaste).
+ */
+export async function applySpells(build: ChampionBuild): Promise<unknown> {
+  let [d, f] = build.spells
+  const session = await lcuGet<{
+    localPlayerCellId: number
+    myTeam: { cellId: number; spell1Id?: number; spell2Id?: number }[]
+  }>('/lol-champ-select/v1/session').catch(() => null)
+  const me = session?.myTeam.find((p) => p.cellId === session.localPlayerCellId)
+  const fixed = useSettings.getState().flashKey
+  const slot = fixed === 'auto' ? flashSlot(me) : fixed
+  if ((slot === 'F' && d === FLASH) || (slot === 'D' && f === FLASH)) [d, f] = [f, d]
+  return lcu('PATCH', '/lol-champ-select/v1/session/my-selection', { spell1Id: d, spell2Id: f })
 }
 
 interface ItemSetsDoc {
@@ -89,19 +119,11 @@ export async function sendItemSet(
 // ───────────── importación automática al fijar ─────────────
 
 export function autoImportEnabled(): boolean {
-  try {
-    return localStorage.getItem('dq-auto-runes') === '1'
-  } catch {
-    return false
-  }
+  return useSettings.getState().autoImport
 }
 
 export function setAutoImport(on: boolean): void {
-  try {
-    localStorage.setItem('dq-auto-runes', on ? '1' : '0')
-  } catch {
-    /* sin almacenamiento */
-  }
+  useSettings.getState().set({ autoImport: on })
 }
 
 /** Builds de un campeón y posición (se recargan al cambiar cualquiera de los dos). */

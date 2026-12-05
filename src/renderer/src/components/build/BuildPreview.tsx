@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
 import type { ChampionBuild } from '@shared/types'
+import { useGameData } from '@renderer/stores/gameData'
 import { ItemIcon, PerkIcon, SpellIcon } from '../ui/GameIcons'
 
 const pct = (n?: number): string => (n === undefined ? '—' : `${(n * 100).toFixed(1)}%`)
@@ -181,5 +182,71 @@ export function SourceBadge({ build }: { build: ChampionBuild }): React.JSX.Elem
     >
       {build.sample ? 'Datos de ejemplo' : build.source}
     </span>
+  )
+}
+
+/**
+ * Orden de compra: cada objeto del núcleo con sus componentes delante (primero el más caro,
+ * que es el que más rinde al volver a base). Las botas van tras el primer objeto, como suele
+ * hacerse. Con `owned` (en partida) marca lo que ya tienes y resalta lo siguiente que comprar.
+ */
+export function BuyOrder({
+  build,
+  owned,
+  compact = false
+}: {
+  build: ChampionBuild
+  owned?: Set<number>
+  compact?: boolean
+}): React.JSX.Element | null {
+  const itemById = useGameData((s) => s.itemById)
+  const core = build.items.core.filter(Boolean)
+  if (!core.length) return null
+  const steps = [core[0], ...(build.items.boots ? [build.items.boots] : []), ...core.slice(1)]
+  const price = (id: number): number => itemById.get(id)?.priceTotal ?? 0
+  const parts = (id: number): number[] =>
+    [...(itemById.get(id)?.from ?? [])].sort((a, b) => price(b) - price(a))
+  const next = owned ? steps.find((id) => !owned.has(id)) : undefined
+  const size = compact ? 'h-6 w-6' : 'h-8 w-8'
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="ui-label text-[9px] text-muted">Orden de compra</span>
+      {steps.map((id, i) => {
+        const has = owned?.has(id)
+        const isNext = id === next
+        return (
+          <motion.div
+            key={`${id}-${i}`}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: i * 0.05 }}
+            className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1 ${isNext ? 'bg-gold/10 ring-1 ring-gold/50' : ''} ${has ? 'opacity-50' : ''}`}
+          >
+            <span className="w-4 text-center font-ui text-[10px] font-bold text-muted">
+              {i + 1}
+            </span>
+            {parts(id).map((c, j) => (
+              <ItemIcon
+                key={j}
+                id={c}
+                className={`${size} opacity-90 ${owned?.has(c) ? 'ring-2 ring-win' : ''}`}
+              />
+            ))}
+            {parts(id).length > 0 && <span className="text-gold/60">→</span>}
+            <ItemIcon
+              id={id}
+              className={`${size} ${has ? 'ring-2 ring-win' : 'ring-1 ring-gold/60'}`}
+            />
+            <span className="min-w-0 flex-1 truncate font-ui text-[11px] text-fg/80">
+              {itemById.get(id)?.name}
+            </span>
+            {isNext && (
+              <span className="font-ui text-[9px] font-bold uppercase text-gold-hi">Siguiente</span>
+            )}
+          </motion.div>
+        )
+      })}
+    </div>
   )
 }
