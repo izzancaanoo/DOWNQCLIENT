@@ -10,6 +10,7 @@ import { fetchTournament } from './ddq'
 import { BuildsService } from './builds'
 import { SerfService } from './serf'
 import { ChampionPositions } from './positions'
+import { log, logFile } from './log'
 
 // Modo demo: `DOWNQ_MOCK=1` o argumento `--mock`. También se activa desde la UI.
 const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--mock')
@@ -71,11 +72,23 @@ function createWindow(): void {
   }
 }
 
+/** Apunta (una vez por ruta y código) las peticiones a la LCU que fallan. */
+const failures = new Set<string>()
+function logFailure(method: string, path: string, status: number, data: unknown): void {
+  const key = `${method} ${path.replace(/\d{3,}/g, 'N')} ${status}`
+  if (failures.has(key)) return
+  failures.add(key)
+  log('lcu', method, path, status, JSON.stringify(data ?? null).slice(0, 200))
+}
+
 function registerIpc(): void {
   ipcMain.handle('lcu:status', () => lcu.status)
   ipcMain.handle('lcu:request', (_e, method: HttpMethod, path: string, body?: unknown) => {
     if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('Ruta LCU no válida')
-    return lcu.request(method, path, body)
+    return lcu.request(method, path, body).then((res) => {
+      if (res.status >= 400 && !lcu.status.mock) logFailure(method, path, res.status, res.data)
+      return res
+    })
   })
   ipcMain.on('lcu:watch', (_e, prefixes: string[]) => {
     for (const p of prefixes) if (typeof p === 'string') watched.add(p)
@@ -111,8 +124,17 @@ function registerIpc(): void {
     else mainWindow.maximize()
   })
   ipcMain.on('win:close', () => mainWindow?.close())
+  ipcMain.on('win:open-log', () => {
+    log('registro abierto por el usuario', `estado=${JSON.stringify(lcu.status)}`)
+    setTimeout(() => shell.showItemInFolder(logFile()), 300)
+  })
 
-  lcu.on('status', (s: LcuStatus) => send('lcu:status', s))
+  let lastState = ''
+  lcu.on('status', (s: LcuStatus) => {
+    if (s.state !== lastState) log('conexión', JSON.stringify(s))
+    lastState = s.state
+    send('lcu:status', s)
+  })
   lcu.on('event', (e: LcuEvent) => {
     for (const p of watched) {
       if (e.uri.startsWith(p)) return send('lcu:event', e)
@@ -122,6 +144,7 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
+  log(`DownQ Client ${app.getVersion()} · ${process.platform} · demo=${startMock}`)
   electronApp.setAppUserModelId('gg.downq.client')
 
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))

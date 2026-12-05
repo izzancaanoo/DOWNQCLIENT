@@ -4,6 +4,8 @@ import type { LcuBackend } from './backend'
 import type { RawResponse } from './http'
 import { MockBackend } from './mock/index'
 import { RealBackend } from './real'
+import { GameData } from './mock/gamedata'
+import { log } from '../log'
 
 /**
  * Fachada única sobre la LCU. El resto de la app (IPC, selección de campeones,
@@ -14,6 +16,9 @@ import { RealBackend } from './real'
 export class LcuService extends EventEmitter {
   private backend: LcuBackend
   private assetCache = new Map<string, RawResponse>()
+  /** CommunityDragon: respaldo cuando el cliente no sirve una imagen */
+  private cdragon = new GameData()
+  private loggedAssets = new Set<string>()
 
   constructor(mock: boolean) {
     super()
@@ -59,10 +64,30 @@ export class LcuService extends EventEmitter {
   async asset(path: string): Promise<RawResponse> {
     const hit = this.assetCache.get(path)
     if (hit) return hit
-    let res = await this.backend.raw(path)
-    if (res.status === 404) {
-      const resolved = await this.resolveSkinArt(path)
-      if (resolved) res = await this.backend.raw(resolved)
+    let res = await this.fetchAsset(path)
+    if (res.status !== 200) {
+      // Puede que el cliente aún esté cargando sus datos: un reintento corto.
+      await new Promise((r) => setTimeout(r, 400))
+      res = await this.fetchAsset(path)
+    }
+    if (res.status !== 200) {
+      const resolved = await this.resolveSkinArt(path, (p) => this.get(p))
+      if (resolved && resolved !== path) res = await this.fetchAsset(resolved)
+    }
+    if (res.status !== 200 && this.backend.kind !== 'mock') {
+      const first = res
+      res = await this.fromCDragon(path)
+      if (!this.loggedAssets.has(path)) {
+        this.loggedAssets.add(path)
+        log(
+          'imagen',
+          path,
+          `cliente=${first.status}`,
+          first.contentType,
+          first.body.subarray(0, 160).toString('utf8').replace(/\s+/g, ' '),
+          `communitydragon=${res.status}`
+        )
+      }
     }
     if (res.status === 200) {
       if (this.assetCache.size > 800) {
@@ -74,12 +99,33 @@ export class LcuService extends EventEmitter {
     return res
   }
 
+  private async fetchAsset(path: string): Promise<RawResponse> {
+    try {
+      return await this.backend.raw(path)
+    } catch (err) {
+      return { status: 0, contentType: 'text/plain', body: Buffer.from(String(err)) }
+    }
+  }
+
+  /** La misma imagen desde CommunityDragon (resolviendo las rutas de aspectos). */
+  private async fromCDragon(path: string): Promise<RawResponse> {
+    try {
+      const art = await this.resolveSkinArt(path, (p) => this.cdragon.json(p))
+      return await this.cdragon.raw(art ?? path)
+    } catch (err) {
+      return { status: 0, contentType: 'text/plain', body: Buffer.from(String(err)) }
+    }
+  }
+
   /**
    * Respaldo para `v1/champion-splashes/{champ}/{skin}.jpg` y `v1/champion-tiles/...`:
    * si la ruta dinámica no existe (p. ej. en CommunityDragon), busca la ruta real del
    * arte en `champions/{champ}.json`. Los cromas usan el arte de su aspecto base.
    */
-  private async resolveSkinArt(path: string): Promise<string | null> {
+  private async resolveSkinArt(
+    path: string,
+    getJson: <T>(p: string) => Promise<T>
+  ): Promise<string | null> {
     const m = /^\/lol-game-data\/assets\/v1\/champion-(splashes|tiles)\/(\d+)\/(\d+)\.jpg$/.exec(
       path
     )
@@ -87,7 +133,7 @@ export class LcuService extends EventEmitter {
     const [, kind, champId, skinId] = m
     type Skin = { id: number; splashPath?: string; tilePath?: string; chromas?: { id: number }[] }
     try {
-      const champ = await this.get<{ skins: Skin[] }>(
+      const champ = await getJson<{ skins: Skin[] }>(
         `/lol-game-data/assets/v1/champions/${champId}.json`
       )
       const id = Number(skinId)

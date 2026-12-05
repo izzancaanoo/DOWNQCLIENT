@@ -34,7 +34,10 @@ export function Sidebar(): React.JSX.Element {
   const { route, go } = useUi()
   const summoner = useLcu((s) => s.summoner)
   const unread = useSocial((s) => Object.values(s.unread).reduce((a, b) => a + b, 0))
-  const online = useSocial((s) => s.friends.filter((f) => f.availability === 'chat').length)
+  const online = useSocial(
+    (s) =>
+      s.friends.filter((f) => !['offline', 'mobile'].includes(f.availability ?? 'offline')).length
+  )
   const me = useSocial((s) => s.me)
   const inLobby = useLobby((s) => !!s.lobby)
 

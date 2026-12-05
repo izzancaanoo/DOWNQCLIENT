@@ -113,6 +113,29 @@ function SoundToggle(): React.JSX.Element {
   )
 }
 
+function LogButton(): React.JSX.Element {
+  return (
+    <button
+      className="no-drag flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/5 hover:text-gold-hi"
+      onClick={() => window.downq.win.openLog()}
+      title="Abrir el registro de diagnóstico (downq.log)"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+        <path d="M14 3v5h5M9 13h6M9 17h4" />
+      </svg>
+    </button>
+  )
+}
+
 const winBtn =
   'no-drag flex h-9 w-11 items-center justify-center text-muted transition-colors hover:bg-white/5 hover:text-fg'
 
@@ -130,6 +153,7 @@ export function TitleBar(): React.JSX.Element {
       </div>
       <QueueWidget />
       <div className="flex items-center gap-2">
+        <LogButton />
         <SoundToggle />
         <StatusPill />
         <div className="ml-1 flex">

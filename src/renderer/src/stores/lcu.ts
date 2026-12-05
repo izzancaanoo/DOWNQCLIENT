@@ -11,6 +11,7 @@ interface LcuStore {
 }
 
 let initialised = false
+let tries = 0
 
 export const useLcu = create<LcuStore>((set) => {
   const refresh = async (): Promise<void> => {
@@ -18,10 +19,16 @@ export const useLcu = create<LcuStore>((set) => {
       lcuGet<GameflowPhase>('/lol-gameflow/v1/gameflow-phase'),
       lcuGet<Summoner>('/lol-summoner/v1/current-summoner')
     ])
+    const me = summoner.status === 'fulfilled' ? summoner.value : null
     set({
       phase: phase.status === 'fulfilled' ? phase.value : 'None',
-      summoner: summoner.status === 'fulfilled' ? summoner.value : null
+      summoner: me?.gameName ? me : null
     })
+    // Recién abierto, el cliente tarda un poco en tener cargado al invocador.
+    if (!me?.gameName && tries < 20 && useLcu.getState().status.state === 'connected') {
+      tries++
+      setTimeout(() => void refresh(), 3000)
+    } else if (me?.gameName) tries = 0
   }
 
   const applyStatus = (status: LcuStatus): void => {

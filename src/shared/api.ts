@@ -61,5 +61,7 @@ export interface DownqApi {
     minimize(): void
     toggleMaximize(): void
     close(): void
+    /** Muestra el archivo de registro en el explorador. */
+    openLog(): void
   }
 }

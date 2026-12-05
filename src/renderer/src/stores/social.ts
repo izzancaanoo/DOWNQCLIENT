@@ -37,8 +37,11 @@ export const useSocial = create<SocialStore>((set, get) => ({
     onLcuEvent<ChatMe>('/lol-chat/v1/me', (e) => {
       if (e.eventType !== 'Delete') set({ me: e.data })
     })
-    onLcuEvent<Friend>('/lol-chat/v1/friends', (e) => {
-      const id = decodeURIComponent(e.uri.split('/').pop() ?? '')
+    onLcuEvent<Friend>('/lol-chat/v1/friends/', (e) => {
+      const m = /^\/lol-chat\/v1\/friends\/([^/]+)$/.exec(e.uri)
+      if (!m) return
+      const id = decodeURIComponent(m[1])
+      if (e.eventType !== 'Delete' && !e.data?.id) return
       const friends = get().friends
       if (e.eventType === 'Delete') return set({ friends: friends.filter((f) => f.id !== id) })
       const i = friends.findIndex((f) => f.id === e.data.id)

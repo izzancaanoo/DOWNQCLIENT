@@ -33,14 +33,23 @@ export const lcuGet = <T>(path: string): Promise<T> => lcu<T>('GET', path)
 // ───────────── bus de eventos (un solo listener IPC para toda la app) ─────────────
 
 type Listener = { prefix: string; cb: (e: LcuEvent) => void }
+
+/**
+ * Una ruta que acaba en «/» escucha todo lo que cuelga de ella; si no, solo esa ruta exacta.
+ * El cliente real también emite sub-rutas (p. ej. `/lol-lobby/v2/lobby/members` o
+ * `/lol-summoner/v1/current-summoner/jwt`) con otros datos, que no deben pisar el recurso.
+ */
+const matches = (uri: string, path: string): boolean =>
+  path.endsWith('/') ? uri.startsWith(path) : uri === path
 const listeners = new Set<Listener>()
 let bound = false
 
+/** Escucha eventos de la LCU de una ruta exacta, o de todo lo que cuelga de ella si acaba en «/». */
 export function onLcuEvent<T = unknown>(prefix: string, cb: (e: LcuEvent<T>) => void): () => void {
   if (!bound) {
     bound = true
     api.lcu.onEvent((e) => {
-      for (const l of listeners) if (e.uri.startsWith(l.prefix)) l.cb(e)
+      for (const l of listeners) if (matches(e.uri, l.prefix)) l.cb(e)
     })
   }
   api.lcu.watch([prefix])
