@@ -6,7 +6,8 @@ import {
   incomingSwap,
   localPlayer,
   myAction,
-  takenChampions
+  takenChampions,
+  trustedIds
 } from '@renderer/lib/champSelect'
 import { sfx } from '@renderer/lib/sfx'
 import { queueName } from '@renderer/lib/queues'
@@ -36,7 +37,8 @@ const autoImported = new Set<string>()
 type Burst = { kind: 'lock' | 'ban'; championId: number; key: string }
 
 export function ChampSelect(): React.JSX.Element {
-  const { session, receivedAt, start, pickable, bannable } = useChampSelect()
+  const { session, receivedAt, start, pickable } = useChampSelect()
+  const champions = useGameData((s) => s.champions)
   const championById = useGameData((s) => s.championById)
   const remote = useRemote((s) => s.info)
   const queueId = useGame((s) => s.session?.gameData.queue.id)
@@ -169,7 +171,7 @@ export function ChampSelect(): React.JSX.Element {
   }
 
   const isBan = action?.type === 'ban'
-  const allowed = isBan ? bannable : pickable
+  const allowed = isBan ? new Set<number>() : trustedIds(pickable, champions)
   const taken = takenChampions(session)
   const selectable =
     selected > 0 && !taken.has(selected) && (allowed.size === 0 || allowed.has(selected))

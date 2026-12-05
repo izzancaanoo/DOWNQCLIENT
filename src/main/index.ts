@@ -87,6 +87,14 @@ function registerIpc(): void {
     if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('Ruta LCU no válida')
     return lcu.request(method, path, body).then((res) => {
       if (res.status >= 400 && !lcu.status.mock) logFailure(method, path, res.status, res.data)
+      else if (/(pickable|bannable)-champion-ids$/.test(path) && !lcu.status.mock) {
+        const ids = Array.isArray(res.data) ? res.data : []
+        const key = `${path} ${ids.length}`
+        if (!failures.has(key)) {
+          failures.add(key)
+          log('selección', path, `n=${ids.length}`, JSON.stringify(ids.slice(0, 8)), typeof res.data)
+        }
+      }
       return res
     })
   })

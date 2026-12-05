@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import type { ChampionSummary, ChampSelectAction, ChampSelectSession } from '@shared/types'
 import { champIcon } from '@renderer/lib/lcu'
-import { normalize, takenChampions } from '@renderer/lib/champSelect'
+import { normalize, takenChampions, trustedIds } from '@renderer/lib/champSelect'
 import { sfx } from '@renderer/lib/sfx'
 import { useGameData } from '@renderer/stores/gameData'
 import { useChampSelect } from '@renderer/stores/champSelect'
@@ -125,7 +125,7 @@ interface Props {
 export function ChampionGrid({ session, action, selected, onSelect }: Props): React.JSX.Element {
   const champions = useGameData((s) => s.champions)
   const lanes = useGameData((s) => s.positions)
-  const { pickable, bannable } = useChampSelect()
+  const { pickable } = useChampSelect()
   const [query, setQuery] = useState('')
   const [position, setPosition] = useState<RoleKey | null>(null)
 
@@ -152,7 +152,8 @@ export function ChampionGrid({ session, action, selected, onSelect }: Props): Re
   )
 
   const isBan = action?.type === 'ban'
-  const allowed = isBan ? bannable : pickable
+  // En baneos solo se apagan los ya elegidos o baneados; en picks, además, los que no tienes.
+  const allowed = isBan ? new Set<number>() : trustedIds(pickable, champions)
 
   const list = useMemo(() => {
     const q = normalize(query.trim())
@@ -220,7 +221,7 @@ export function ChampionGrid({ session, action, selected, onSelect }: Props): Re
               selected={c.id === selected}
               disabled={isDisabled(c.id)}
               banned={bannedIds.has(c.id)}
-              unowned={!isBan && pickable.size > 0 && !pickable.has(c.id) && !taken.has(c.id)}
+              unowned={!isBan && allowed.size > 0 && !allowed.has(c.id) && !taken.has(c.id)}
               allyHover={allyHovers.has(c.id)}
               onSelect={onSelect}
             />

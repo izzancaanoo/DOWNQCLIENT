@@ -6,6 +6,7 @@ import type {
   LcuEvent
 } from '../shared/types'
 import type { LcuService } from './lcu/service'
+import { log } from './log'
 
 const SESSION_URI = '/lol-champ-select/v1/session'
 
@@ -54,17 +55,42 @@ export class ChampSelectService extends EventEmitter {
     if (intent === 'lock' && !action.isInProgress) throw new Error('Todavía no puedes fijar')
 
     const base = `${SESSION_URI}/actions/${action.id}`
+    const what = `${intent} ${action.type} acción=${action.id} campeón=${championId} fase=${session.timer.phase}`
     const hover = await this.lcu.request('PATCH', base, { championId })
-    if (!hover.ok) throw new Error(errorMessage(hover.data, 'No se pudo seleccionar el campeón'))
+    if (!hover.ok) {
+      log('selección', what, 'PATCH', hover.status, JSON.stringify(hover.data).slice(0, 300))
+      throw new Error(errorMessage(hover.data, 'No se pudo seleccionar el campeón'))
+    }
 
     if (intent === 'lock') {
-      const done = await this.lcu.request('POST', `${base}/complete`)
+      let done = await this.lcu.request('POST', `${base}/complete`)
+      if (!done.ok) {
+        log('selección', what, 'POST complete', done.status, JSON.stringify(done.data).slice(0, 300))
+        // Otra forma que acepta el cliente: marcar la acción como completada.
+        done = await this.lcu.request('PATCH', base, { championId, completed: true })
+        if (!done.ok)
+          log('selección', what, 'PATCH completed', done.status, JSON.stringify(done.data).slice(0, 300))
+      }
       if (!done.ok) throw new Error(errorMessage(done.data, 'No se pudo fijar el campeón'))
     }
   }
 
+  private lastLog = ''
+
   private set(session: ChampSelectSession | null): void {
     this.session = session
+    if (session && !this.lcu.status.mock) {
+      // Diagnóstico: fase y acciones propias cada vez que cambian.
+      const mine = session.actions
+        .flat()
+        .filter((a) => a.actorCellId === session.localPlayerCellId)
+        .map((a) => `${a.type}#${a.id}${a.isInProgress ? '*' : ''}${a.completed ? '✓' : ''}:${a.championId}`)
+      const line = `fase=${session.timer?.phase} celda=${session.localPlayerCellId} mías=[${mine.join(' ')}] grupos=${session.actions.length}`
+      if (line !== this.lastLog) {
+        this.lastLog = line
+        log('selección', line)
+      }
+    }
     this.emit('session', session)
   }
 }

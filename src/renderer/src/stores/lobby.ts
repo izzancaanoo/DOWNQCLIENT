@@ -1,12 +1,15 @@
 import { create } from 'zustand'
-import type { Lobby, MatchmakingSearch, ReadyCheck } from '@shared/types'
+import type { Lobby, MatchmakingSearch, ReadyCheck, ReceivedInvitation } from '@shared/types'
 import { lcu, lcuGet, onLcuEvent } from '@renderer/lib/lcu'
 import { toastError } from './toast'
 
 interface LobbyStore {
   lobby: Lobby | null
   search: MatchmakingSearch | null
+  /** invitaciones a salas de otros jugadores, pendientes de respuesta */
+  invitations: ReceivedInvitation[]
   init(): void
+  answerInvitation(id: string, accept: boolean): Promise<void>
   refresh(): Promise<void>
   create(queueId: number): Promise<void>
   createCustom(name: string, password: string): Promise<void>
@@ -25,6 +28,7 @@ const run = (p: Promise<unknown>): Promise<void> => p.then(() => undefined).catc
 export const useLobby = create<LobbyStore>((set, get) => ({
   lobby: null,
   search: null,
+  invitations: [],
 
   init() {
     if (initialised) return
@@ -37,6 +41,16 @@ export const useLobby = create<LobbyStore>((set, get) => ({
       if (e.uri !== '/lol-matchmaking/v1/search') return
       set({ search: e.eventType === 'Delete' ? null : e.data })
     })
+    const pending = (list: unknown): ReceivedInvitation[] =>
+      Array.isArray(list)
+        ? (list as ReceivedInvitation[]).filter((i) => i?.invitationId && i.state === 'Pending')
+        : []
+    onLcuEvent<ReceivedInvitation[]>('/lol-lobby/v2/received-invitations', (e) =>
+      set({ invitations: e.eventType === 'Delete' ? [] : pending(e.data) })
+    )
+    void lcuGet<ReceivedInvitation[]>('/lol-lobby/v2/received-invitations')
+      .then((list) => set({ invitations: pending(list) }))
+      .catch(() => {})
     onLcuEvent<ReadyCheck>('/lol-matchmaking/v1/ready-check', (e) => {
       const s = get().search
       if (e.eventType === 'Delete' || !s) return
@@ -56,6 +70,17 @@ export const useLobby = create<LobbyStore>((set, get) => ({
           ? search.value
           : null
     })
+  },
+
+  async answerInvitation(id, accept) {
+    // Se quita ya de la lista; el evento del cliente confirmará el estado real.
+    set({ invitations: get().invitations.filter((i) => i.invitationId !== id) })
+    await run(
+      lcu(
+        'POST',
+        `/lol-lobby/v2/received-invitations/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`
+      )
+    )
   },
 
   create: (queueId) => run(lcu('POST', '/lol-lobby/v2/lobby', { queueId })),

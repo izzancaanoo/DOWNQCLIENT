@@ -1,4 +1,10 @@
-import type { CustomGame, Lobby, LobbyMember, MatchmakingSearch } from '../../../shared/types'
+import type {
+  CustomGame,
+  Lobby,
+  LobbyMember,
+  MatchmakingSearch,
+  ReceivedInvitation
+} from '../../../shared/types'
 import type { World } from './world'
 import type { DraftParticipant } from './champselect'
 import {
@@ -75,9 +81,13 @@ export class LobbyModule {
   private customGames: CustomGame[] = []
   private customOwnerStart: NodeJS.Timeout | null = null
   private lastQueueId = 420
+  private received: ReceivedInvitation[] = []
+  private nextInviteAt = Date.now() + rand(20_000, 40_000)
 
   constructor(private readonly w: World) {
     this.customGames = Array.from({ length: 6 }, (_, i) => this.makeCustomGame(i))
+    // De vez en cuando un amigo te invita a su sala, como en el cliente real.
+    this.w.every(3000, () => this.maybeGetInvited())
   }
 
   queueName(id: number): string {
@@ -106,6 +116,13 @@ export class LobbyModule {
       }),
       route('POST', '/lol-lobby/v2/lobby/invitations', ({ body }) =>
         this.invite(body as { toSummonerId: number }[])
+      ),
+      route('GET', '/lol-lobby/v2/received-invitations', () => ok(this.received)),
+      route('POST', '/lol-lobby/v2/received-invitations/:id/accept', ({ params }) =>
+        this.answerInvitation(params[0], true)
+      ),
+      route('POST', '/lol-lobby/v2/received-invitations/:id/decline', ({ params }) =>
+        this.answerInvitation(params[0], false)
       ),
       route('POST', '/lol-lobby/v2/lobby/members/:id/kick', ({ params }) => {
         if (!this.lobby) return fail(404, 'No estás en una sala')
@@ -302,6 +319,62 @@ export class LobbyModule {
         this.emitLobby()
       })
     }
+    this.emitLobby()
+    return noContent()
+  }
+
+  // ───────────────────────── invitaciones recibidas ─────────────────────────
+
+  private emitReceived(): void {
+    this.w.emit('/lol-lobby/v2/received-invitations', this.received)
+  }
+
+  private maybeGetInvited(): void {
+    if (Date.now() < this.nextInviteAt) return
+    this.nextInviteAt = Date.now() + rand(70_000, 140_000)
+    if (this.lobby || this.w.phase !== 'None' || this.received.length) return
+    const f = this.w.social.randomFreeFriend()
+    if (!f) return
+    const queueId = pick([420, 420, 440, 400, 450])
+    const inv: ReceivedInvitation = {
+      invitationId: uid('inv-'),
+      fromSummonerId: f.summonerId,
+      fromSummonerName: f.gameName,
+      state: 'Pending',
+      canAcceptInvitation: true,
+      invitationType: 'lobby',
+      timestamp: new Date().toISOString(),
+      gameConfig: { queueId, gameMode: QUEUES[queueId].gameMode, mapId: QUEUES[queueId].mapId }
+    }
+    this.received = [inv]
+    this.emitReceived()
+    this.w.later(30_000, () => {
+      if (!this.received.includes(inv)) return
+      this.received = []
+      this.emitReceived()
+    })
+  }
+
+  private answerInvitation(id: string, accept: boolean): ReturnType<Route['handler']> {
+    const inv = this.received.find((i) => i.invitationId === id)
+    if (!inv) return fail(404, 'La invitación ya no existe')
+    this.received = this.received.filter((i) => i !== inv)
+    this.emitReceived()
+    if (!accept) return noContent()
+    const f = this.w.social.findBySummonerId(inv.fromSummonerId)
+    const res = this.create({ queueId: inv.gameConfig?.queueId ?? 420 })
+    const l = this.lobby
+    if (!l || !f) return res
+    // La sala es del amigo: él es el líder y tú entras como miembro.
+    const me = this.local()!
+    me.isLeader = false
+    const host = this.member({ ...f, tagLine: f.gameTag, icon: f.icon, level: 100 }, true)
+    if (l.gameConfig.showPositionSelector) {
+      host.firstPositionPreference = pick(Object.keys(LOBBY_TO_POS))
+      host.secondPositionPreference = 'FILL'
+    }
+    l.members.unshift(host)
+    this.w.social.setFriendStatus(f, 'outOfGame')
     this.emitLobby()
     return noContent()
   }

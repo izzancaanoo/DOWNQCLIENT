@@ -13,6 +13,7 @@ import { Ambient } from './components/fx/Ambient'
 import { TitleBar } from './components/shell/TitleBar'
 import { Sidebar } from './components/shell/Sidebar'
 import { Toasts } from './components/shell/Toasts'
+import { Invitations } from './components/shell/Invitations'
 import { Connecting } from './screens/Connecting'
 import { Home } from './screens/Home'
 import { RemotePick } from './screens/RemotePick'
@@ -144,6 +145,7 @@ export default function App(): React.JSX.Element {
       <AnimatePresence>
         {connected && phase === 'ReadyCheck' && <ReadyCheck key="ready" />}
       </AnimatePresence>
+      {connected && <Invitations />}
       <Toasts />
       <AnimatePresence>{intro && <Intro onDone={endIntro} />}</AnimatePresence>
     </div>

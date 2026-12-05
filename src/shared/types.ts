@@ -686,3 +686,18 @@ export interface ChampionPositionsResult {
   positions: Record<string, number[]>
   error?: string
 }
+
+// ───────────────────────── Invitaciones recibidas ─────────────────────────
+
+/** `GET /lol-lobby/v2/received-invitations` */
+export interface ReceivedInvitation {
+  invitationId: string
+  fromSummonerId: number
+  /** vacío en clientes recientes: el nombre sale de la lista de amigos */
+  fromSummonerName?: string
+  state: 'Pending' | 'Accepted' | 'Declined' | 'Kicked' | 'Error' | (string & {})
+  canAcceptInvitation?: boolean
+  invitationType?: string
+  timestamp?: string
+  gameConfig?: { queueId?: number; gameMode?: string; mapId?: number }
+}

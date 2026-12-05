@@ -140,3 +140,14 @@ export function incomingSwap(
   }
   return null
 }
+
+/**
+ * Lista de campeones permitidos (pickable/bannable) solo si parece fiable: si casi no
+ * coincide con los campeones conocidos, se ignora y decide el cliente de LoL al confirmar.
+ */
+export function trustedIds(ids: Set<number>, known: { id: number }[]): Set<number> {
+  if (!ids.size) return ids
+  let hits = 0
+  for (const c of known) if (ids.has(c.id)) hits++
+  return hits >= Math.min(10, known.length) ? ids : new Set()
+}

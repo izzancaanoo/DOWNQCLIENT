@@ -157,6 +157,12 @@ export class SocialModule {
     return this.friends.find((f) => f.summonerId === id)
   }
 
+  /** Un amigo conectado y libre al azar (para invitaciones del modo demo). */
+  randomFreeFriend(): Friend | undefined {
+    const free = this.friends.filter((f) => this.isFree(f))
+    return free[Math.floor(Math.random() * free.length)]
+  }
+
   /** ¿Puede este amigo unirse a una sala ahora mismo? */
   isFree(f: Friend): boolean {
     return f.availability === 'chat' && (f.lol.gameStatus ?? 'outOfGame') === 'outOfGame'
