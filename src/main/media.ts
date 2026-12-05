@@ -13,7 +13,7 @@ import { log } from './log'
  */
 const SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation${'`'}1' })[0]
 function Await($op, [Type]$type) {
@@ -27,7 +27,8 @@ $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMa
 if (-not $mgr) { [Console]::Out.WriteLine('{"error":"sin control multimedia"}'); exit 1 }
 
 $source = ''
-$stdin = [Console]::In
+# [Console]::In.ReadLineAsync() bloquea en Windows PowerShell: se lee la entrada con un StreamReader propio.
+$stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
 $pending = $stdin.ReadLineAsync()
 $last = ''
 $artKey = $null
@@ -65,7 +66,7 @@ while ($true) {
     }
   }
 
-  $state = [ordered]@{ active = $false }
+  $state = [ordered]@{ active = $false; apps = @($mgr.GetSessions() | ForEach-Object { $_.SourceAppUserModelId }) }
   $s = Pick
   if ($s) {
     $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
@@ -123,6 +124,8 @@ export class MediaBridge extends EventEmitter {
   private ps: ChildProcessWithoutNullStreams | null = null
   private artwork: string | null = null
   private failures = 0
+  private lastApps = ''
+  private bad = 0
   private sim: Simulated | null = null
 
   /** En Linux/Mac (desarrollo) no hay control multimedia de Windows: se simula. */
@@ -146,6 +149,8 @@ export class MediaBridge extends EventEmitter {
       return
     }
     this.failures = 0
+    this.lastApps = ''
+    log('música', `vinculado ${source}`)
     this.ensure()
     this.write(`source ${source}`)
   }
@@ -236,8 +241,9 @@ export class MediaBridge extends EventEmitter {
   private onLine(line: string): void {
     let d: Record<string, unknown>
     try {
-      d = JSON.parse(line)
+      d = JSON.parse(line.replace(/^\uFEFF/, ''))
     } catch {
+      if (this.bad++ < 5) log('música', 'salida no reconocida', line.slice(0, 200))
       return
     }
     if (typeof d['error'] === 'string') {
@@ -250,6 +256,15 @@ export class MediaBridge extends EventEmitter {
       return
     }
     this.failures = 0
+    // Diagnóstico: qué apps ve Windows cuando no encuentra la elegida.
+    const apps = Array.isArray(d['apps']) ? d['apps'].join(', ') : ''
+    if (!d['active'] && apps !== this.lastApps) {
+      this.lastApps = apps
+      log('música', `no suena ${this.source}; apps con sonido en Windows: ${apps || 'ninguna'}`)
+    }
+    if (d['active'] && this.state && !this.state.active)
+      log('música', `detectado: ${String(d['title'])} · ${String(d['artist'])}`)
+    delete d['apps']
     this.emitState({ ...EMPTY, ...(d as Partial<MediaState>), artwork: this.artwork })
   }
 }

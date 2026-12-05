@@ -168,6 +168,10 @@ export function ChampionGrid({ session, action, selected, onSelect }: Props): Re
     )
   }, [champions, query, position, lanes])
 
+  // Al elegir no salen los campeones que no tienes (los ya cogidos o baneados sí, apagados).
+  const owned = (id: number): boolean => allowed.size === 0 || allowed.has(id) || taken.has(id)
+  const visible = isBan ? list : list.filter((c) => owned(c.id))
+
   const isDisabled = (id: number): boolean =>
     taken.has(id) || (allowed.size > 0 && !allowed.has(id))
 
@@ -207,7 +211,7 @@ export function ChampionGrid({ session, action, selected, onSelect }: Props): Re
           ))}
         </div>
         <span className="ml-auto shrink-0 text-right font-ui text-xs text-muted">
-          {list.length} campeones
+          {visible.length} campeones
         </span>
       </div>
 
@@ -247,7 +251,7 @@ export function ChampionGrid({ session, action, selected, onSelect }: Props): Re
               </span>
             </motion.button>
           )}
-          {list.map((c, i) => (
+          {visible.map((c, i) => (
             <Tile
               key={c.id}
               champ={c}
@@ -261,7 +265,7 @@ export function ChampionGrid({ session, action, selected, onSelect }: Props): Re
             />
           ))}
         </div>
-        {!list.length && (
+        {!visible.length && (
           <p className="py-10 text-center text-sm text-muted">
             Ningún campeón coincide con la búsqueda.
           </p>

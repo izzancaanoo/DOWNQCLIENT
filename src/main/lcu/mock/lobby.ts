@@ -77,6 +77,9 @@ const READY_SECONDS = 12
 export class LobbyModule {
   lobby: Lobby | null = null
   private search: MatchmakingSearch | null = null
+  /** retrasos de cola simulados: summonerId → tipo y hasta cuándo */
+  private penalties = new Map<number, { type: string; until: number }>()
+  private penaltyGiven = false
   private searchTimer: NodeJS.Timeout | null = null
   private customGames: CustomGame[] = []
   private customOwnerStart: NodeJS.Timeout | null = null
@@ -137,9 +140,7 @@ export class LobbyModule {
       route('GET', '/lol-matchmaking/v1/search', () =>
         this.search ? ok(this.search) : fail(404, 'Sin búsqueda')
       ),
-      route('GET', '/lol-lobby/v2/lobby/matchmaking/search-state', () =>
-        ok({ searchState: this.search?.searchState ?? 'Invalid', errors: [] })
-      ),
+      route('GET', '/lol-lobby/v2/lobby/matchmaking/search-state', () => ok(this.searchState())),
       route('GET', '/lol-matchmaking/v1/ready-check', () =>
         this.search ? ok(this.search.readyCheck) : fail(404, 'Sin comprobación')
       ),
@@ -279,6 +280,38 @@ export class LobbyModule {
     const me = this.local()
     if (me) this.lobby.localMember = me
     this.w.emit('/lol-lobby/v2/lobby', this.lobby, type)
+    this.w.emit('/lol-lobby/v2/lobby/matchmaking/search-state', this.searchState())
+  }
+
+  /** Como el cliente real: los retrasos de cola de los miembros salen como errores. */
+  private searchState(): {
+    searchState: string
+    errors: {
+      errorType: string
+      id: number
+      message: string
+      penalizedSummonerId: number
+      penaltyTimeRemaining: number
+    }[]
+  } {
+    const now = Date.now()
+    const errors = (this.lobby?.members ?? []).flatMap((m, i) => {
+      const p = this.penalties.get(m.summonerId)
+      if (!p || p.until <= now) return []
+      return [
+        {
+          errorType: p.type,
+          id: i + 1,
+          message: 'QUEUE_DODGER',
+          penalizedSummonerId: m.summonerId,
+          penaltyTimeRemaining: Math.round((p.until - now) / 1000)
+        }
+      ]
+    })
+    return {
+      searchState: this.search?.searchState ?? (errors.length ? 'Error' : 'Invalid'),
+      errors
+    }
   }
 
   private invite(list: { toSummonerId: number }[]): ReturnType<Route['handler']> {
@@ -313,6 +346,14 @@ export class LobbyModule {
             m.secondPositionPreference = free[1] ?? 'UNSELECTED'
           }
           l.members.push(m)
+          // Demo: el primer amigo que entra trae retraso por esquivar; los demás, a veces.
+          if (!l.gameConfig.isCustom && (!this.penaltyGiven || chance(0.15))) {
+            this.penaltyGiven = true
+            this.penalties.set(m.summonerId, {
+              type: 'QUEUE_DODGER',
+              until: Date.now() + randInt(150, 300) * 1000
+            })
+          }
           if (l.gameConfig.isCustom) {
             const team =
               practice || l.gameConfig.customTeam100.length <= l.gameConfig.customTeam200.length
@@ -407,6 +448,7 @@ export class LobbyModule {
     if (!l || l.gameConfig.isCustom) return fail(400, 'No hay cola para esta sala')
     this.refreshCanStart()
     if (!l.canStartActivity) return fail(400, 'Elige tus posiciones antes de buscar')
+    if (this.searchState().errors.length) return fail(400, 'Un miembro tiene retraso de cola')
     if (this.search) return noContent()
     const estimated = randInt(60, 140)
     const foundAt = rand(6, 11)

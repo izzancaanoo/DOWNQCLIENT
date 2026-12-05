@@ -304,6 +304,35 @@ export interface MatchmakingSearch {
   estimatedQueueTime: number
   isCurrentlyInQueue: boolean
   readyCheck: ReadyCheck
+  errors?: SearchError[]
+  /** cola de baja prioridad (LeaverBuster): espera antes de entrar en cola */
+  lowPriorityData?: LowPriorityData
+}
+
+/** Algo que impide buscar partida: p. ej. un miembro con retraso por esquivar. */
+export interface SearchError {
+  /** QUEUE_DODGER (esquivó una selección), LEAVER_BUSTED (abandonó partidas)… */
+  errorType: string
+  id?: number
+  message?: string
+  penalizedSummonerId: number
+  /** segundos */
+  penaltyTimeRemaining: number
+}
+
+export interface LowPriorityData {
+  penalizedSummonerIds: number[]
+  /** segundos */
+  penaltyTime: number
+  penaltyTimeRemaining: number
+  reason?: string
+}
+
+/** `/lol-lobby/v2/lobby/matchmaking/search-state` */
+export interface LobbySearchState {
+  searchState: string
+  errors: SearchError[]
+  lowPriorityData?: LowPriorityData
 }
 
 export interface CustomGame {

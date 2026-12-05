@@ -247,14 +247,107 @@ function EmptySlot({
   )
 }
 
+interface Penalty {
+  key: string
+  who: string
+  reason: string
+  /** segundos que quedan (0 si no se sabe) */
+  left: number
+  lowPriority?: boolean
+}
+
+const PENALTY_REASON: Record<string, string> = {
+  QUEUE_DODGER: 'por esquivar una selección de campeones',
+  LEAVER_BUSTED: 'por abandonar partidas',
+  LEAVER_BUSTER_TAINTED_WARNING: 'por abandonar partidas'
+}
+
+/** Retrasos de cola de la sala (quién los tiene y cuánto les queda), con cuenta atrás. */
+function usePenalties(): Penalty[] {
+  const { lobby, search, searchState, searchStateAt } = useLobby()
+  const [now, setNow] = useState(() => Date.now())
+  const errors = [...(searchState?.errors ?? []), ...(search?.errors ?? [])]
+  const low = search?.lowPriorityData ?? searchState?.lowPriorityData
+  const active = errors.length > 0 || (low?.penaltyTimeRemaining ?? 0) > 0
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [active])
+
+  const name = (id: number): string => {
+    if (id && id === lobby?.localMember?.summonerId) return 'Tú'
+    const m = lobby?.members.find((x) => x.summonerId === id)
+    return m?.gameName || m?.summonerName || 'Un miembro de la sala'
+  }
+  const elapsed = Math.max(0, (now - searchStateAt) / 1000)
+  const list: Penalty[] = []
+  const seen = new Set<string>()
+  for (const e of errors) {
+    const key = `${e.errorType}:${e.penalizedSummonerId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const left = Math.max(0, (e.penaltyTimeRemaining ?? 0) - elapsed)
+    if (e.penaltyTimeRemaining > 0 && left <= 0) continue
+    list.push({
+      key,
+      who: name(e.penalizedSummonerId),
+      reason: PENALTY_REASON[e.errorType] ?? e.message ?? e.errorType,
+      left
+    })
+  }
+  if (low && low.penaltyTimeRemaining > 0) {
+    const left = Math.max(0, low.penaltyTimeRemaining - elapsed)
+    if (left > 0)
+      list.push({
+        key: 'low',
+        who: low.penalizedSummonerIds.map(name).join(', ') || 'Un miembro de la sala',
+        reason: 'cola de baja prioridad por abandonar partidas',
+        left,
+        lowPriority: true
+      })
+  }
+  return list
+}
+
+function PenaltyList({ items }: { items: Penalty[] }): React.JSX.Element {
+  return (
+    <div className="flex max-w-[520px] flex-col gap-1.5">
+      {items.map((p) => (
+        <motion.div
+          key={p.key}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-center gap-3 rounded-xl border border-loss/40 bg-loss/10 px-3 py-1.5 font-ui text-xs"
+        >
+          <span className="text-base">⏳</span>
+          <span className="min-w-0 flex-1 text-fg">
+            <b className="text-loss">{p.who}</b> {p.who === 'Tú' ? 'tienes' : 'tiene'} retraso de
+            cola {p.reason}
+          </span>
+          {p.left > 0 && (
+            <span className="font-display text-base font-bold tabular-nums text-loss">
+              {clock(p.left)}
+            </span>
+          )}
+        </motion.div>
+      ))}
+    </div>
+  )
+}
+
 function SearchPanel(): React.JSX.Element {
   const { lobby, search, startSearch, cancelSearch } = useLobby()
   const phase = useLcu((s) => s.phase)
   const searching = phase === 'Matchmaking' && search?.searchState === 'Searching'
   const leader = !!lobby?.localMember?.isLeader
-  const can = !!lobby?.canStartActivity && leader
+  const penalties = usePenalties()
+  // La baja prioridad no impide buscar: se espera dentro de la cola.
+  const blocking = penalties.filter((p) => !p.lowPriority)
+  const wait = Math.max(0, ...blocking.map((p) => p.left))
+  const can = !!lobby?.canStartActivity && leader && !blocking.length
   return (
-    <div className="relative flex h-36 items-center justify-center">
+    <div className="relative flex min-h-36 items-center justify-center">
       <AnimatePresence mode="wait">
         {searching && search ? (
           <motion.div
@@ -287,6 +380,11 @@ function SearchPanel(): React.JSX.Element {
                   </span>
                 ))}
               </div>
+              {penalties.length > 0 && (
+                <div className="mt-2">
+                  <PenaltyList items={penalties} />
+                </div>
+              )}
               <Button
                 variant="danger"
                 size="sm"
@@ -316,10 +414,11 @@ function SearchPanel(): React.JSX.Element {
                 disabled={!can}
                 onClick={() => void startSearch()}
               >
-                Buscar partida
+                {blocking.length && wait > 0 ? `Disponible en ${clock(wait)}` : 'Buscar partida'}
               </Button>
             </motion.div>
-            {!can && (
+            {penalties.length > 0 && <PenaltyList items={penalties} />}
+            {!can && !blocking.length && (
               <span className="font-ui text-xs text-muted">
                 {!leader
                   ? 'Solo el líder de la sala puede buscar partida'

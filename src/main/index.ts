@@ -27,8 +27,8 @@ const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--
 
 const lcu = new LcuService(startMock)
 const champSelect = new ChampSelectService(lcu)
-const remote = new RemotePickServer(lcu, champSelect)
 const builds = new BuildsService(lcu)
+const remote = new RemotePickServer(lcu, champSelect, builds)
 const serf = new SerfService(lcu)
 const positions = new ChampionPositions(lcu)
 const updater = new Updater()

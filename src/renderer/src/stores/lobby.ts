@@ -1,11 +1,20 @@
 import { create } from 'zustand'
-import type { Lobby, MatchmakingSearch, ReadyCheck, ReceivedInvitation } from '@shared/types'
+import type {
+  Lobby,
+  LobbySearchState,
+  MatchmakingSearch,
+  ReadyCheck,
+  ReceivedInvitation
+} from '@shared/types'
 import { lcu, lcuGet, onLcuEvent } from '@renderer/lib/lcu'
 import { toastError } from './toast'
 
 interface LobbyStore {
   lobby: Lobby | null
   search: MatchmakingSearch | null
+  /** errores para buscar (retrasos de cola) y cuándo se recibieron, para la cuenta atrás */
+  searchState: LobbySearchState | null
+  searchStateAt: number
   /** invitaciones a salas de otros jugadores, pendientes de respuesta */
   invitations: ReceivedInvitation[]
   init(): void
@@ -30,6 +39,8 @@ const run = (p: Promise<unknown>): Promise<void> => p.then(() => undefined).catc
 export const useLobby = create<LobbyStore>((set, get) => ({
   lobby: null,
   search: null,
+  searchState: null,
+  searchStateAt: 0,
   invitations: [],
 
   init() {
@@ -43,6 +54,12 @@ export const useLobby = create<LobbyStore>((set, get) => ({
       if (e.uri !== '/lol-matchmaking/v1/search') return
       set({ search: e.eventType === 'Delete' ? null : e.data })
     })
+    onLcuEvent<LobbySearchState>('/lol-lobby/v2/lobby/matchmaking/search-state', (e) =>
+      set({
+        searchState: e.eventType === 'Delete' ? null : e.data,
+        searchStateAt: Date.now()
+      })
+    )
     const pending = (list: unknown): ReceivedInvitation[] =>
       Array.isArray(list)
         ? (list as ReceivedInvitation[]).filter((i) => i?.invitationId && i.state === 'Pending')
@@ -61,11 +78,14 @@ export const useLobby = create<LobbyStore>((set, get) => ({
   },
 
   async refresh() {
-    const [lobby, search] = await Promise.allSettled([
+    const [lobby, search, state] = await Promise.allSettled([
       lcuGet<Lobby>('/lol-lobby/v2/lobby'),
-      lcuGet<MatchmakingSearch>('/lol-matchmaking/v1/search')
+      lcuGet<MatchmakingSearch>('/lol-matchmaking/v1/search'),
+      lcuGet<LobbySearchState>('/lol-lobby/v2/lobby/matchmaking/search-state')
     ])
     set({
+      searchState: state.status === 'fulfilled' ? state.value : null,
+      searchStateAt: Date.now(),
       lobby: lobby.status === 'fulfilled' ? lobby.value : null,
       search:
         search.status === 'fulfilled' && search.value?.searchState !== 'Invalid'
