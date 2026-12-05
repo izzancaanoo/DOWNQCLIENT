@@ -8,7 +8,8 @@ import type {
   LcuStatus,
   RemoteInfo,
   SerfLaunchResult,
-  SerfState
+  SerfState,
+  UpdateStatus
 } from './types'
 
 /** API que el preload expone en `window.downq`. */
@@ -56,6 +57,12 @@ export interface DownqApi {
     launch(intento: string, objetivo: string, audio: string | null): Promise<SerfLaunchResult>
     /** Envía una prueba a tu OBS. */
     test(): Promise<{ ok: boolean; error?: string }>
+  }
+  update: {
+    status(): Promise<UpdateStatus>
+    /** Cierra la app, instala la actualización descargada y la vuelve a abrir. */
+    install(): void
+    onStatus(cb: (s: UpdateStatus) => void): () => void
   }
   win: {
     minimize(): void

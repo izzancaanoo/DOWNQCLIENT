@@ -690,6 +690,15 @@ export interface ChampionPositionsResult {
 // ───────────────────────── Invitaciones recibidas ─────────────────────────
 
 /** `GET /lol-lobby/v2/received-invitations` */
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error'
+  /** versión instalada */
+  current: string
+  /** versión nueva */
+  version?: string
+  percent?: number
+}
+
 export interface ReceivedInvitation {
   invitationId: string
   fromSummonerId: number

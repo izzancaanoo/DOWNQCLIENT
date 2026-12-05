@@ -16,7 +16,7 @@ npm run build:win    # instalador de Windows
 
 ### Instalar en Windows
 
-Descarga `downq-client-…-setup.exe` de la última versión en **Releases** y ejecútalo. Para publicar una versión nueva: sube `version` en `package.json` y crea una etiqueta `vX.Y.Z` (`git tag v1.1.0 && git push --tags`); la acción «Instalador de Windows» compila el instalador y lo adjunta a la release. Cada subida a `main` también deja el instalador como artefacto de la ejecución. Windows SmartScreen avisará de que el programa no está firmado: «Más información» → «Ejecutar de todas formas».
+Descarga `downq-client-…-setup.exe` de la última versión en **Releases** y ejecútalo. Para publicar una versión nueva: sube `version` en `package.json` y crea una etiqueta `vX.Y.Z` (`git tag v1.1.0 && git push --tags`); la acción «Instalador de Windows» compila el instalador y lo adjunta a la release. Cada subida a `main` también deja el instalador como artefacto de la ejecución. La app instalada busca versiones nuevas al abrirse y cada 30 min (`src/main/updater.ts`, con `electron-updater` leyendo el `latest.yml` de la release): la descarga sola y se reinicia para instalarla cuando no estás en cola ni en partida. Windows SmartScreen avisará de que el programa no está firmado: «Más información» → «Ejecutar de todas formas».
 
 Para ejecutarlo desde el código en Windows: instala Node.js 22, clona el repositorio y ejecuta `npm install` y `npm run dev` con el cliente de LoL abierto.
 

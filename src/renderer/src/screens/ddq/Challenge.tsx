@@ -301,8 +301,7 @@ export function Challenge(): React.JSX.Element {
             DOWNQCHALLENGE
           </h1>
           <div className="mt-2 font-ui text-xs tracking-[0.35em] text-muted">
-            SUBE <span className="text-gold">◆</span> RESISTE <span className="text-gold">◆</span>{' '}
-            CORONA LA ESCALERA
+            PEREZIKELANDIA
           </div>
         </div>
         {data && <Countdown inicio={data.config.inicio} fin={data.config.fin} />}

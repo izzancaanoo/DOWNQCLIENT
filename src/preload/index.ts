@@ -44,6 +44,11 @@ const api: DownqApi = {
       ipcRenderer.invoke('serf:launch', intento, objetivo, audio),
     test: () => ipcRenderer.invoke('serf:test')
   },
+  update: {
+    status: () => ipcRenderer.invoke('update:status'),
+    install: () => ipcRenderer.send('update:install'),
+    onStatus: (cb) => listen('update:status', cb)
+  },
   win: {
     minimize: () => ipcRenderer.send('win:minimize'),
     toggleMaximize: () => ipcRenderer.send('win:maximize'),

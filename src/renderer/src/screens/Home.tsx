@@ -272,8 +272,7 @@ export function Home(): React.JSX.Element {
             </span>
           </div>
           <div className="mt-1 font-ui text-xs tracking-[0.3em] text-muted">
-            SUBE <span className="text-gold">◆</span> RESISTE <span className="text-gold">◆</span>{' '}
-            CORONA LA ESCALERA
+            PEREZIKELANDIA
           </div>
         </div>
         <Button

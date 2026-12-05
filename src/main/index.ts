@@ -2,7 +2,7 @@ import { app, shell, BrowserWindow, ipcMain, protocol } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import type { HttpMethod, LcuEvent, LcuStatus, RemoteInfo } from '../shared/types'
+import type { HttpMethod, LcuEvent, LcuStatus, RemoteInfo, UpdateStatus } from '../shared/types'
 import { LcuService } from './lcu/service'
 import { ChampSelectService } from './champselect'
 import { RemotePickServer } from './remote/server'
@@ -11,6 +11,7 @@ import { BuildsService } from './builds'
 import { SerfService } from './serf'
 import { ChampionPositions } from './positions'
 import { log, logFile } from './log'
+import { Updater } from './updater'
 
 // Modo demo: `DOWNQ_MOCK=1` o argumento `--mock`. También se activa desde la UI.
 const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--mock')
@@ -21,6 +22,7 @@ const remote = new RemotePickServer(lcu, champSelect)
 const builds = new BuildsService(lcu)
 const serf = new SerfService(lcu)
 const positions = new ChampionPositions(lcu)
+const updater = new Updater()
 
 let mainWindow: BrowserWindow | null = null
 /** Prefijos de eventos LCU que el renderer quiere recibir. */
@@ -92,7 +94,13 @@ function registerIpc(): void {
         const key = `${path} ${ids.length}`
         if (!failures.has(key)) {
           failures.add(key)
-          log('selección', path, `n=${ids.length}`, JSON.stringify(ids.slice(0, 8)), typeof res.data)
+          log(
+            'selección',
+            path,
+            `n=${ids.length}`,
+            JSON.stringify(ids.slice(0, 8)),
+            typeof res.data
+          )
         }
       }
       return res
@@ -124,6 +132,11 @@ function registerIpc(): void {
     serf.launch(intento, objetivo, audio)
   )
   ipcMain.handle('serf:test', () => serf.test())
+
+  ipcMain.handle('update:status', () => updater.status)
+  ipcMain.on('update:install', () => updater.install())
+  updater.on('status', (s: UpdateStatus) => send('update:status', s))
+  updater.start()
 
   ipcMain.on('win:minimize', () => mainWindow?.minimize())
   ipcMain.on('win:maximize', () => {

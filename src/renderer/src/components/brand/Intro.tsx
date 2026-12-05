@@ -110,8 +110,7 @@ export function Intro({ onDone }: { onDone: () => void }): React.JSX.Element {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 2.0 }}
         >
-          SUBE <span className="text-gold">◆</span> RESISTE <span className="text-gold">◆</span>{' '}
-          CORONA LA ESCALERA
+          PEREZIKELANDIA
         </motion.div>
       </div>
     </motion.div>

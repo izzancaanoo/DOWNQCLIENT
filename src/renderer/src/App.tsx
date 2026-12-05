@@ -14,6 +14,7 @@ import { TitleBar } from './components/shell/TitleBar'
 import { Sidebar } from './components/shell/Sidebar'
 import { Toasts } from './components/shell/Toasts'
 import { Invitations } from './components/shell/Invitations'
+import { UpdateBanner } from './components/shell/UpdateBanner'
 import { Connecting } from './screens/Connecting'
 import { Home } from './screens/Home'
 import { RemotePick } from './screens/RemotePick'
@@ -146,6 +147,7 @@ export default function App(): React.JSX.Element {
         {connected && phase === 'ReadyCheck' && <ReadyCheck key="ready" />}
       </AnimatePresence>
       {connected && <Invitations />}
+      <UpdateBanner />
       <Toasts />
       <AnimatePresence>{intro && <Intro onDone={endIntro} />}</AnimatePresence>
     </div>
