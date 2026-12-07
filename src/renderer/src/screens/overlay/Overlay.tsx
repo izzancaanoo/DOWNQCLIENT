@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fullBuild } from '@shared/itemSet'
+import { adaptBuild } from '@shared/itemSet'
 import { AnimatePresence, motion } from 'framer-motion'
-import type { LiveGameData, LivePlayer } from '@shared/types'
+import type { LiveEvent, LiveGameData, LivePlayer } from '@shared/types'
 import { lcuGet } from '@renderer/lib/lcu'
 import { useBuilds } from '@renderer/lib/builds'
 import { clock } from '@renderer/lib/queues'
@@ -62,24 +62,30 @@ function ClockWidget({ g }: { g: LiveGameData }): React.JSX.Element {
     g.allPlayers.find((p) => p.riotIdGameName === name || p.summonerName === name)?.team ?? null
   const count = (ev: string, t: Side): number =>
     g.events.Events.filter((e) => e.EventName === ev && team(e.KillerName) === t).length
-  // Tu equipo a la izquierda.
+  // Como en el juego: lado azul a la izquierda; el color dice cuál es tu equipo.
   const ally: Side = findLocal(g)?.team ?? 'ORDER'
-  const enemy: Side = ally === 'ORDER' ? 'CHAOS' : 'ORDER'
+  const tone = (s: Side): string => (s === ally ? 'text-arc' : 'text-loss')
+  const left: Side = 'ORDER'
+  const right: Side = 'CHAOS'
   return (
     <Card className="flex items-center gap-4">
       <div className="text-right">
-        <div className="font-display text-2xl font-bold leading-none text-arc">{kills(ally)}</div>
+        <div className={`font-display text-2xl font-bold leading-none ${tone(left)}`}>
+          {kills(left)}
+        </div>
         <div className="text-[10px] text-muted">
-          🏰{count('TurretKilled', ally)} 🐉{count('DragonKill', ally)}
+          🏰{count('TurretKilled', left)} 🐉{count('DragonKill', left)}
         </div>
       </div>
       <div className="font-display text-xl font-bold tabular-nums text-gold-hi">
         {clock(g.gameData.gameTime)}
       </div>
       <div>
-        <div className="font-display text-2xl font-bold leading-none text-loss">{kills(enemy)}</div>
+        <div className={`font-display text-2xl font-bold leading-none ${tone(right)}`}>
+          {kills(right)}
+        </div>
         <div className="text-[10px] text-muted">
-          🏰{count('TurretKilled', enemy)} 🐉{count('DragonKill', enemy)}
+          🏰{count('TurretKilled', right)} 🐉{count('DragonKill', right)}
         </div>
       </div>
     </Card>
@@ -100,23 +106,32 @@ function GoldWidget({ g }: { g: LiveGameData }): React.JSX.Element {
   const gold = useItemGold()
   const total = (t: Side): number =>
     g.allPlayers.filter((p) => p.team === t).reduce((n, p) => n + gold(p), 0)
-  // Tu equipo a la izquierda.
+  // Lado azul a la izquierda, como en el juego.
   const mine: Side = findLocal(g)?.team ?? 'ORDER'
-  const blue = total(mine)
-  const red = total(mine === 'ORDER' ? 'CHAOS' : 'ORDER')
+  const blue = total('ORDER')
+  const red = total('CHAOS')
   const share = blue + red > 0 ? blue / (blue + red) : 0.5
-  const diff = blue - red
+  const diff = mine === 'ORDER' ? blue - red : red - blue
+  const blueMine = mine === 'ORDER'
   return (
     <Card className="w-64">
       <div className="flex items-center gap-2 text-xs">
-        <span className="w-11 text-right font-bold tabular-nums text-arc">{k(blue)}</span>
-        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-loss/60">
+        <span
+          className={`w-11 text-right font-bold tabular-nums ${blueMine ? 'text-arc' : 'text-loss'}`}
+        >
+          {k(blue)}
+        </span>
+        <div
+          className={`relative h-1.5 flex-1 overflow-hidden rounded-full ${blueMine ? 'bg-loss/60' : 'bg-arc/60'}`}
+        >
           <motion.div
-            className="absolute inset-y-0 left-0 bg-arc"
+            className={`absolute inset-y-0 left-0 ${blueMine ? 'bg-arc' : 'bg-loss'}`}
             animate={{ width: `${share * 100}%` }}
           />
         </div>
-        <span className="w-11 font-bold tabular-nums text-loss">{k(red)}</span>
+        <span className={`w-11 font-bold tabular-nums ${blueMine ? 'text-loss' : 'text-arc'}`}>
+          {k(red)}
+        </span>
       </div>
       <div className="mt-1 text-center text-[11px] text-muted">
         Tu equipo:{' '}
@@ -187,9 +202,10 @@ function BuildWidget({ g }: { g: LiveGameData }): React.JSX.Element | null {
   const { result } = useBuilds(champ?.id ?? 0, me?.position ?? '')
   const build = result?.builds[0]
   if (!me || !build) return null
-  const owned = new Set(me.items.map((i) => i.itemID))
-  const steps = fullBuild(build)
-  const next = steps.find((id) => id && !owned.has(id))
+  const inventory = [...me.items].sort((x, y) => x.slot - y.slot).map((i) => i.itemID)
+  const owned = new Set(inventory)
+  // Se adapta a lo que compras aunque sigas otro orden u otros objetos.
+  const next = adaptBuild(build, inventory, itemById).next
   if (!next) {
     return <Card className="text-xs text-win">✓ Build completa</Card>
   }
@@ -215,47 +231,112 @@ function BuildWidget({ g }: { g: LiveGameData }): React.JSX.Element | null {
   )
 }
 
-function ObjectiveRow({
-  icon,
-  label,
-  at,
-  t
-}: {
+const DRAGON_NAME: Record<string, string> = {
+  Fire: 'infernal',
+  Earth: 'de montaña',
+  Water: 'del océano',
+  Air: 'de nubes',
+  Hextech: 'hextech',
+  Chemtech: 'quimtech'
+}
+
+interface Objective {
   icon: string
   label: string
+  /** segundo de partida en que aparece */
   at: number
-  t: number
-}): React.JSX.Element {
-  return (
-    <div className="flex items-center justify-between gap-4 text-sm">
-      <span>
-        {icon} {label}
-      </span>
-      {at <= t ? (
-        <b className="text-win">¡Disponible!</b>
-      ) : (
-        <b className="tabular-nums text-gold-hi">{clock(at - t)}</b>
-      )}
-    </div>
-  )
+  /** detalle (tipo de dragón, cuántas larvas quedan…) */
+  note?: string
+}
+
+/**
+ * Próximos objetivos con los tiempos de la temporada 2026: dragón a los 5:00 (reaparece a los
+ * 5 min), larvas a los 8:00 (hasta las 14:45), heraldo a los 15:00 (hasta las 19:45) y barón a
+ * los 20:00 (reaparece a los 6 min). El dragón ancestral sale 6 min después del alma.
+ * El tipo de dragón se sabe a partir del tercero: desde ahí todos son del mismo elemento.
+ */
+function upcomingObjectives(g: LiveGameData): Objective[] {
+  const t = g.gameData.gameTime
+  const events = g.events.Events
+  const all = (name: string): LiveEvent[] => events.filter((x) => x.EventName === name)
+  const lastAt = (list: LiveEvent[]): number | null => list.at(-1)?.EventTime ?? null
+  const out: Objective[] = []
+
+  // Dragones
+  const drakes = all('DragonKill')
+  const elementals = drakes.filter((d) => d.DragonType !== 'Elder')
+  const team = (name?: string): Side | null =>
+    g.allPlayers.find((p) => p.riotIdGameName === name || p.summonerName === name)?.team ?? null
+  const perTeam = (s: Side): number => elementals.filter((d) => team(d.KillerName) === s).length
+  const soul = perTeam('ORDER') >= 4 || perTeam('CHAOS') >= 4
+  const lastDrake = lastAt(drakes)
+  if (soul) {
+    out.push({ icon: '🐲', label: 'Dragón ancestral', at: (lastDrake ?? t) + 360 })
+  } else {
+    const kind = elementals[2]?.DragonType
+    out.push({
+      icon: '🐉',
+      label: kind ? `Dragón ${DRAGON_NAME[kind] ?? ''}` : 'Dragón',
+      at: lastDrake === null ? 300 : lastDrake + 300,
+      note: kind ? undefined : elementals.length < 2 ? 'tipo al azar' : 'tipo nuevo'
+    })
+  }
+
+  // Larvas del Vacío: un grupo de 3 a los 8:00; se van a las 14:45.
+  const grubs = all('HordeKill').length
+  if (grubs < 3 && t < 885)
+    out.push({
+      icon: '🪲',
+      label: 'Larvas del Vacío',
+      at: 480,
+      note: grubs ? `quedan ${3 - grubs}` : undefined
+    })
+
+  // Heraldo: a los 15:00, se va a las 19:45.
+  if (!all('HeraldKill').length && t < 1185)
+    out.push({ icon: '🦀', label: 'Heraldo de la Grieta', at: 900 })
+
+  // Barón
+  const baron = lastAt(all('BaronKill'))
+  out.push({ icon: '👁', label: 'Barón Nashor', at: baron === null ? 1200 : baron + 360 })
+
+  return out.sort((a, b) => Math.max(a.at, t) - Math.max(b.at, t) || a.at - b.at)
 }
 
 function ObjectivesWidget({ g }: { g: LiveGameData }): React.JSX.Element {
   const t = g.gameData.gameTime
-  const events = g.events.Events
-  const last = (name: string): number | null => {
-    const e = [...events].reverse().find((x) => x.EventName === name)
-    return e ? e.EventTime : null
-  }
-  // Tiempos habituales de aparición (pueden cambiar con los parches: por eso «aprox.»).
-  const dragonAt = (last('DragonKill') ?? 0) + 300
-  const baronLast = last('BaronKill')
-  const baronAt = baronLast !== null ? baronLast + 360 : 1200
+  const list = upcomingObjectives(g)
+  const [first, ...rest] = list
   return (
-    <Card className="w-48">
-      <ObjectiveRow icon="🐉" label="Dragón" at={dragonAt} t={t} />
-      <ObjectiveRow icon="👁" label="Barón" at={baronAt} t={t} />
-      <div className="mt-0.5 text-[9px] text-muted">Tiempos aproximados</div>
+    <Card className="w-60">
+      <div className="text-[10px] uppercase tracking-wider text-muted">Siguiente objetivo</div>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-sm font-semibold text-gold-hi">
+          {first.icon} {first.label}
+        </span>
+        {first.at <= t ? (
+          <b className="shrink-0 text-sm text-win">¡Disponible!</b>
+        ) : (
+          <b className="shrink-0 text-sm tabular-nums text-gold-hi">{clock(first.at - t)}</b>
+        )}
+      </div>
+      {first.note && <div className="text-[10px] text-muted">{first.note}</div>}
+      <div className="mt-1.5 flex flex-col gap-0.5 border-t border-white/10 pt-1.5">
+        {rest.map((o) => (
+          <div key={o.label} className="flex items-center justify-between gap-2 text-xs">
+            <span className="min-w-0 truncate text-fg/80">
+              {o.icon} {o.label}
+              {o.note && <span className="text-muted"> · {o.note}</span>}
+            </span>
+            {o.at <= t ? (
+              <b className="shrink-0 text-win">Disponible</b>
+            ) : (
+              <b className="shrink-0 tabular-nums text-fg/80">{clock(o.at - t)}</b>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 text-[9px] text-muted">Tiempos aproximados</div>
     </Card>
   )
 }

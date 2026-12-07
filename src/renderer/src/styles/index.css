@@ -312,3 +312,28 @@
     animation: none;
   }
 }
+
+/* Barra de volumen del reproductor de música */
+.dq-volume::-webkit-slider-runnable-track {
+  height: 20px;
+  background: transparent;
+}
+.dq-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: 4px;
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 3px var(--thumb, #fff),
+    0 2px 8px rgb(0 0 0 / 0.6);
+  transition: transform 0.15s;
+}
+.dq-volume:hover::-webkit-slider-thumb {
+  transform: scale(1.25);
+}
+.dq-volume:focus {
+  outline: none;
+}

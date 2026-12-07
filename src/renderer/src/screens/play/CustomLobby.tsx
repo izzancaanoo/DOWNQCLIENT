@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { MemberName } from '@renderer/components/ui/MemberName'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { LobbyMember } from '@shared/types'
+import { describeCustom } from '@shared/customGame'
 import { champSplash, lcu } from '@renderer/lib/lcu'
 import { useLobby } from '@renderer/stores/lobby'
 import { useLcu } from '@renderer/stores/lcu'
@@ -51,7 +53,7 @@ function Slot({
               className={`truncate font-ui text-sm font-semibold ${isLocal ? 'text-gold-hi' : ''}`}
             >
               {m.isLeader && <span className="text-gold">♛ </span>}
-              {m.gameName ?? m.summonerName}
+              <MemberName m={m} />
             </div>
             <div className={`font-ui text-[10px] uppercase tracking-wider text-${accent}`}>
               {m.isBot ? 'Bot' : `Nivel ${m.summonerLevel}`}
@@ -72,13 +74,16 @@ function Team({
   members,
   me,
   leader,
-  onAddBot
+  onAddBot,
+  size
 }: {
   side: 100 | 200
   members: LobbyMember[]
   me?: number
   leader: boolean
   onAddBot: (side: number) => void
+  /** jugadores por equipo */
+  size: number
 }): React.JSX.Element {
   return (
     <div className="glass flex flex-1 flex-col gap-2 rounded-[18px] p-4">
@@ -90,13 +95,13 @@ function Team({
         >
           {side === 100 ? 'Equipo azul' : 'Equipo rojo'}
         </span>
-        {leader && members.length < 5 && (
+        {leader && members.length < size && (
           <Button size="sm" variant="ghost" onClick={() => onAddBot(side)}>
             + Bot
           </Button>
         )}
       </div>
-      {Array.from({ length: 5 }, (_, i) => (
+      {Array.from({ length: Math.max(size, members.length) }, (_, i) => (
         <Slot
           key={members[i]?.summonerId ?? `e${i}`}
           m={members[i]}
@@ -109,7 +114,26 @@ function Team({
   )
 }
 
-/** Sala personalizada de torneo: dos equipos, bots, cambiar de lado y empezar. */
+/** Empieza la personalizada; el cliente responde 200 aunque no empiece y explica por qué. */
+async function startCustom(): Promise<void> {
+  try {
+    const res = await lcu<{ success?: boolean; failedPlayers?: unknown[] } | null>(
+      'POST',
+      '/lol-lobby/v1/lobby/custom/start-champ-select'
+    )
+    window.downq?.win.log('personalizada', 'empezar:', JSON.stringify(res ?? null).slice(0, 300))
+    if (res && res.success === false)
+      throw new Error(
+        res.failedPlayers?.length
+          ? 'Algún jugador de la sala no puede entrar todavía'
+          : 'El cliente de LoL no ha dejado empezar la partida'
+      )
+  } catch (err) {
+    toastError(err)
+  }
+}
+
+/** Sala personalizada: dos equipos, bots, cambiar de lado y empezar (cualquier modo). */
 export function CustomLobby(): React.JSX.Element {
   const { lobby, leave } = useLobby()
   const summoner = useLcu((s) => s.summoner)
@@ -131,12 +155,14 @@ export function CustomLobby(): React.JSX.Element {
   }
 
   if (cfg.gameMode === 'PRACTICETOOL') return <PracticeLobby leader={leader} onLeave={leave} />
+  const mode = describeCustom(cfg)
+  const spectators = cfg.customSpectators ?? []
 
   return (
     <div className="relative flex h-full flex-col gap-6 px-10 py-7">
       <div className="flex items-start justify-between">
         <div>
-          <div className="ui-label text-arc">Partida personalizada · Draft de torneo</div>
+          <div className="ui-label text-arc">Partida personalizada · {mode.pick}</div>
           <motion.h1
             className="font-display text-4xl font-bold text-gold-gradient"
             initial={{ opacity: 0, y: 10 }}
@@ -145,7 +171,9 @@ export function CustomLobby(): React.JSX.Element {
             {cfg.customLobbyName}
           </motion.h1>
           <div className="mt-1 font-ui text-xs text-muted">
-            Grieta del Invocador · 5v5 · Espectadores permitidos
+            {mode.map} · {mode.size}
+            {spectators.length > 0 &&
+              ` · ${spectators.length} espectador${spectators.length > 1 ? 'es' : ''}`}
           </div>
         </div>
         <div className="flex gap-3">
@@ -159,7 +187,14 @@ export function CustomLobby(): React.JSX.Element {
       </div>
 
       <div className="flex min-h-0 flex-1 items-stretch gap-6">
-        <Team side={100} members={cfg.customTeam100} me={me} leader={leader} onAddBot={addBot} />
+        <Team
+          side={100}
+          members={cfg.customTeam100}
+          me={me}
+          leader={leader}
+          onAddBot={addBot}
+          size={mode.teamSize}
+        />
         <div className="flex w-40 flex-col items-center justify-center gap-4">
           <motion.span
             className="font-display text-5xl font-bold text-gold-gradient"
@@ -178,8 +213,30 @@ export function CustomLobby(): React.JSX.Element {
             ⇄ Cambiar
           </Button>
         </div>
-        <Team side={200} members={cfg.customTeam200} me={me} leader={leader} onAddBot={addBot} />
+        <Team
+          side={200}
+          members={cfg.customTeam200}
+          me={me}
+          leader={leader}
+          onAddBot={addBot}
+          size={mode.teamSize}
+        />
       </div>
+
+      {spectators.length > 0 && (
+        <div className="flex items-center justify-center gap-2 font-ui text-xs text-muted">
+          <span className="ui-label text-[10px]">👁 Espectadores</span>
+          {spectators.map((m) => (
+            <span
+              key={m.summonerId}
+              className="flex items-center gap-1.5 rounded-full border border-line-soft bg-ink/60 py-0.5 pl-0.5 pr-2.5"
+            >
+              <Avatar icon={m.summonerIconId} size={20} />
+              <MemberName m={m} />
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="flex h-24 items-center justify-center">
         {leader ? (
@@ -187,9 +244,7 @@ export function CustomLobby(): React.JSX.Element {
             variant="hextech"
             size="xl"
             className="min-w-80"
-            onClick={() =>
-              void lcu('POST', '/lol-lobby/v1/lobby/custom/start-champ-select').catch(toastError)
-            }
+            onClick={() => void startCustom()}
           >
             Empezar partida
           </Button>
@@ -233,8 +288,22 @@ function PracticeLobby({
   const start = async (): Promise<void> => {
     setStarting(true)
     try {
-      await lcu('POST', '/lol-lobby/v1/lobby/custom/start-champ-select')
+      // El cliente responde 200 aunque no empiece: el motivo viene en el cuerpo.
+      const res = await lcu<{ success?: boolean; failedPlayers?: unknown[] } | null>(
+        'POST',
+        '/lol-lobby/v1/lobby/custom/start-champ-select'
+      )
+      window.downq?.win.log('práctica', 'empezar:', JSON.stringify(res ?? null).slice(0, 300))
+      if (res && res.success === false)
+        throw new Error(
+          res.failedPlayers?.length
+            ? 'Algún jugador de la sala no puede entrar todavía'
+            : 'El cliente de LoL no ha dejado empezar la práctica'
+        )
+      // Si en unos segundos no ha empezado, se vuelve a poder pulsar.
+      setTimeout(() => setStarting(false), 8000)
     } catch (err) {
+      window.downq?.win.log('práctica', 'no se pudo empezar:', (err as Error).message)
       toastError(err)
       setStarting(false)
     }
@@ -290,7 +359,7 @@ function PracticeLobby({
                   <Avatar icon={m.summonerIconId} size={56} level={m.summonerLevel} />
                   <div className="w-full truncate font-ui text-sm font-semibold text-gold-hi">
                     {m.isLeader && <span className="text-gold">♛ </span>}
-                    {m.gameName ?? m.summonerName}
+                    <MemberName m={m} />
                   </div>
                   <div className="font-ui text-[10px] uppercase tracking-wider text-muted">
                     {isMe ? 'Tú' : 'Listo'}

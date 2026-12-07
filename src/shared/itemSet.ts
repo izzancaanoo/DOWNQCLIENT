@@ -73,3 +73,35 @@ export function withItemSet(doc: ItemSetsDoc, set: Record<string, unknown>): Ite
   })
   return { ...doc, itemSets: [...others, set], timestamp: Date.now() }
 }
+
+interface ItemInfo {
+  priceTotal?: number
+  from?: number[]
+}
+
+/**
+ * Build adaptada a lo que llevas: los objetos terminados que ya has comprado van primero (en el
+ * orden de tu inventario, aunque no sean los de la build) y después lo que te falta de la build
+ * recomendada, hasta 6. Si has comprado otras botas, las recomendadas se quitan.
+ */
+export function adaptBuild(
+  build: ChampionBuild,
+  inventory: number[],
+  items: Map<number, ItemInfo>
+): { order: number[]; next: number | undefined; extra: number[] } {
+  const full = fullBuild(build)
+  const components = new Set<number>()
+  for (const it of items.values()) for (const c of it.from ?? []) components.add(c)
+  const isBoots = (id: number): boolean => (items.get(id)?.from ?? []).includes(1001)
+  const finished = (id: number): boolean =>
+    !components.has(id) && ((items.get(id)?.priceTotal ?? 0) >= 500 || isBoots(id))
+  const bought = inventory.filter((id, i) => finished(id) && inventory.indexOf(id) === i)
+  const hasBoots = bought.some(isBoots)
+  const rest = full.filter((id) => !bought.includes(id) && !(hasBoots && isBoots(id)))
+  const order = [...bought, ...rest].slice(0, Math.max(6, bought.length))
+  return {
+    order,
+    next: order.find((id) => !bought.includes(id)),
+    extra: bought.filter((id) => !full.includes(id))
+  }
+}

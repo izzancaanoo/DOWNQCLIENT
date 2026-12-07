@@ -53,6 +53,7 @@ const api: DownqApi = {
   media: {
     link: (source) => ipcRenderer.send('media:link', source),
     command: (cmd) => ipcRenderer.send('media:command', cmd),
+    setVolume: (level) => ipcRenderer.send('media:volume', level),
     open: (source) => ipcRenderer.send('media:open', source),
     state: () => ipcRenderer.invoke('media:state'),
     onState: (cb) => listen('media:state', cb)

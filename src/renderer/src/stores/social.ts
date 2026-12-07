@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { ChatMe, ChatMessage, Friend, FriendGroup } from '@shared/types'
+import { isSystemChat, systemChatText } from '@shared/chat'
+import type { ChatMe, ChatMessage, Friend, FriendGroup, FriendRequest } from '@shared/types'
 import { lcu, lcuGet, onLcuEvent } from '@renderer/lib/lcu'
 import { sfx } from '@renderer/lib/sfx'
 import { useUi } from './ui'
@@ -11,6 +12,10 @@ interface SocialStore {
   /** carpetas de amigos del cliente de LoL */
   groups: FriendGroup[]
   messages: Record<string, ChatMessage[]>
+  /** solicitudes de amistad recibidas */
+  requests: FriendRequest[]
+  loadRequests(): Promise<void>
+  answerRequest(r: FriendRequest, accept: boolean): Promise<void>
   unread: Record<string, number>
   active: string | null
   init(): void
@@ -31,6 +36,7 @@ export const useSocial = create<SocialStore>((set, get) => ({
   friends: [],
   groups: [],
   messages: {},
+  requests: [],
   unread: {},
   active: null,
 
@@ -50,6 +56,26 @@ export const useSocial = create<SocialStore>((set, get) => ({
       const i = friends.findIndex((f) => f.id === e.data.id)
       set({ friends: i < 0 ? [...friends, e.data] : friends.map((f, j) => (j === i ? e.data : f)) })
     })
+    // Solicitudes de amistad: aviso con sonido al llegar una nueva.
+    let reqTimer: ReturnType<typeof setTimeout> | null = null
+    const reloadRequests = (): void => {
+      if (reqTimer) clearTimeout(reqTimer)
+      reqTimer = setTimeout(async () => {
+        const before = new Set(get().requests.map((r) => r.puuid))
+        await get().loadRequests()
+        for (const r of get().requests) {
+          if (before.has(r.puuid)) continue
+          sfx.message()
+          useToasts
+            .getState()
+            .push(`${r.gameName}#${r.gameTag} te ha enviado una solicitud de amistad`, 'info', () =>
+              useUi.getState().go('friends')
+            )
+        }
+      }, 250)
+    }
+    onLcuEvent('/lol-chat/v2/friend-requests', reloadRequests)
+    onLcuEvent('/lol-chat/v2/friend-requests/', reloadRequests)
     let groupTimer: ReturnType<typeof setTimeout> | null = null
     const reloadGroups = (): void => {
       if (groupTimer) clearTimeout(groupTimer)
@@ -72,9 +98,16 @@ export const useSocial = create<SocialStore>((set, get) => ({
       set({ messages: { ...get().messages, [cid]: [...list, msg] } })
       const fromMe = msg.fromId === get().me?.id
       // Avisos del sistema (alguien entra o sale del grupo, etc.): nunca se muestran.
-      if (msg.type === 'system' || /^(joined|left)_room$/i.test(msg.body)) return
       // Los chats de grupo (selección, salas) tienen su propia ventana: aquí solo los privados.
       if (!get().friends.some((f) => f.id === cid)) return
+      // Avisos del sistema («joined_party»…): traducidos y sin contar como mensaje.
+      if (isSystemChat(msg)) {
+        const text = systemChatText(msg.body)
+        const friend = get().friends.find((f) => f.id === cid)
+        if (text && !fromMe && friend)
+          useToasts.getState().push(`${friend.gameName} ${text}`, 'info')
+        return
+      }
       const visible = get().active === cid && useUi.getState().route === 'friends'
       if (!fromMe && !visible) {
         set({ unread: { ...get().unread, [cid]: (get().unread[cid] ?? 0) + 1 } })
@@ -89,7 +122,28 @@ export const useSocial = create<SocialStore>((set, get) => ({
     })
   },
 
+  async loadRequests() {
+    const list = await lcuGet<FriendRequest[]>('/lol-chat/v2/friend-requests').catch(() => null)
+    if (Array.isArray(list)) set({ requests: list.filter((r) => r.direction === 'in') })
+  },
+
+  async answerRequest(r, accept) {
+    const id = enc(r.puuid)
+    try {
+      if (accept) {
+        await lcu('PUT', `/lol-chat/v2/friend-requests/${id}`, { ...r, direction: 'both' })
+        useToasts.getState().push(`${r.gameName} ya es tu amigo`, 'success')
+      } else {
+        await lcu('DELETE', `/lol-chat/v2/friend-requests/${id}`)
+      }
+      set({ requests: get().requests.filter((x) => x.puuid !== r.puuid) })
+    } catch (err) {
+      toastError(err)
+    }
+  },
+
   async load() {
+    void get().loadRequests()
     const [me, friends, groups] = await Promise.allSettled([
       lcuGet<ChatMe>('/lol-chat/v1/me'),
       lcuGet<Friend[]>('/lol-chat/v1/friends'),

@@ -6,6 +6,7 @@ import {
   flatActions,
   isRankedDraft,
   myAction,
+  nextActors,
   teamBans,
   type BanSlot
 } from '@renderer/lib/champSelect'
@@ -16,7 +17,7 @@ import { useCountdown } from './useCountdown'
 function phaseText(s: ChampSelectSession): { title: string; sub: string } {
   const phase = s.timer.phase
   if (phase === 'PLANNING')
-    return { title: 'Declara tu campeón', sub: 'Planificación · tus aliados lo verán' }
+    return { title: 'Declara tu campeón', sub: 'Tus aliados verán lo que eliges' }
   if (phase === 'FINALIZATION')
     return { title: 'Preparación final', sub: 'Runas, hechizos, aspecto e intercambios' }
   if (phase === 'GAME_STARTING')
@@ -33,8 +34,28 @@ function phaseText(s: ChampSelectSession): { title: string; sub: string } {
         }
       : { title: 'Elige tu campeón', sub: 'Es tu turno' }
   }
-  if (side === 'ally') return { title: 'Turno aliado', sub: 'Tu equipo está eligiendo' }
-  if (side === 'enemy') return { title: 'Turno rival', sub: 'El equipo enemigo está eligiendo' }
+  const next = nextActors(s)
+  const meNext = next.cells.has(s.localPlayerCellId)
+  const verb = flatActions(s).some((a) => a.isInProgress && a.type === 'ban')
+    ? 'baneando'
+    : 'eligiendo'
+  if (side === 'ally') {
+    const names = flatActions(s)
+      .filter((a) => a.isInProgress && a.isAllyAction)
+      .map((a) => s.myTeam.find((p) => p.cellId === a.actorCellId)?.gameName)
+      .filter(Boolean)
+    return {
+      title: 'Turno aliado',
+      sub: meNext
+        ? `¡Vas después! · ${verb}: ${names.join(', ') || 'tu equipo'}`
+        : `${names.join(', ') || 'Tu equipo'} · ${verb}`
+    }
+  }
+  if (side === 'enemy')
+    return {
+      title: 'Turno rival',
+      sub: meNext ? `¡Vas después! · el enemigo está ${verb}` : `El equipo enemigo está ${verb}`
+    }
   return { title: 'Selección de campeones', sub: '' }
 }
 
@@ -148,7 +169,11 @@ function Bans({
                 ? 'border-loss/40 bg-loss/10'
                 : 'border-line-soft bg-ink-2/80'
           }`}
-          animate={{ rotateY: b.hidden ? [0, 180, 360] : 0 }}
+          animate={
+            b.championId > 0 && !b.pending
+              ? { rotateY: 0, x: [0, -3, 3, -2, 2, 0], scale: [1, 1.18, 1] }
+              : { rotateY: b.hidden ? [0, 180, 360] : 0 }
+          }
           transition={{ duration: 0.7, delay: i * 0.1, ease: EASE }}
         >
           <AnimatePresence>
@@ -171,12 +196,22 @@ function Bans({
             </span>
           )}
           {b.championId > 0 && !b.pending && (
-            <motion.span
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,transparent_46%,var(--color-loss)_47%,var(--color-loss)_53%,transparent_54%)]"
-              initial={{ clipPath: 'inset(0 100% 0 0)' }}
-              animate={{ clipPath: 'inset(0 0% 0 0)' }}
-              transition={{ delay: 0.25 + i * 0.1, duration: 0.3 }}
-            />
+            <>
+              <motion.span
+                className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,transparent_45%,var(--color-loss)_46%,var(--color-loss)_54%,transparent_55%)]"
+                initial={{ clipPath: 'inset(0 100% 0 0)' }}
+                animate={{ clipPath: 'inset(0 0% 0 0)' }}
+                transition={{ delay: 0.25 + i * 0.1, duration: 0.3 }}
+              />
+              {/* Destello rojo al caer el baneo */}
+              <motion.span
+                key={`flash-${b.championId}`}
+                className="pointer-events-none absolute inset-0 bg-loss"
+                initial={{ opacity: 0.8 }}
+                animate={{ opacity: 0 }}
+                transition={{ delay: 0.25 + i * 0.1, duration: 0.6 }}
+              />
+            </>
           )}
         </motion.div>
       ))}
@@ -246,7 +281,7 @@ export function PhaseHeader({
       </div>
 
       <div className="flex items-center gap-5">
-        <div className="w-[270px] text-right">
+        <div className="w-[300px] text-right">
           <AnimatePresence mode="wait">
             <motion.div
               key={title}
@@ -256,12 +291,12 @@ export function PhaseHeader({
               transition={{ duration: 0.35 }}
             >
               <h1
-                className={`whitespace-nowrap font-display text-2xl font-bold tracking-[0.06em] ${mine ? 'text-shimmer' : 'text-fg'}`}
+                className={`font-display text-2xl font-bold leading-tight tracking-[0.04em] ${mine ? 'text-shimmer' : 'text-fg'}`}
               >
                 {title}
               </h1>
               <div
-                className={`whitespace-nowrap font-ui text-[11px] uppercase tracking-[0.16em] ${mine ? 'text-arc' : 'text-muted'}`}
+                className={`font-ui text-[11px] uppercase leading-snug tracking-[0.1em] ${mine ? 'text-arc' : 'text-muted'}`}
               >
                 {sub}
               </div>
@@ -269,7 +304,7 @@ export function PhaseHeader({
           </AnimatePresence>
         </div>
         <Timer left={left} total={total} urgent={left > 0 && left < 10_000} mine={mine} />
-        <div className="w-[270px]">
+        <div className="w-[260px]">
           <DraftProgress session={session} />
         </div>
       </div>

@@ -108,7 +108,9 @@ export interface ChampSelectSession {
   bans: { myTeamBans: number[]; theirTeamBans: number[]; numBans: number }
   timer: ChampSelectTimer
   benchEnabled?: boolean
-  benchChampions?: { championId: number }[]
+  benchChampions?: { championId: number; isPriority?: boolean }[]
+  /** cambios de campeón que te quedan (todo aleatorio / ARAM) */
+  rerollsRemaining?: number
   trades?: ChampSelectTrade[]
   /** intercambios de posición (rol) con aliados */
   positionSwaps?: ChampSelectTrade[]
@@ -400,6 +402,19 @@ export interface Friend {
   displayGroupName?: string
 }
 
+/** Solicitud de amistad (`/lol-chat/v2/friend-requests`). */
+export interface FriendRequest {
+  puuid: string
+  pid?: string
+  id?: string
+  summonerId?: number
+  gameName: string
+  gameTag: string
+  icon?: number
+  /** 'in': te la han enviado · 'out': la has enviado tú */
+  direction: string
+}
+
 export interface FriendGroup {
   id: number
   name: string
@@ -554,6 +569,8 @@ export interface LiveEvent {
   /** Multikill: 2 doble … 5 penta */
   KillStreak?: number
   Assisters?: string[]
+  /** FirstBlood: quien la consigue */
+  Recipient?: string
   TurretKilled?: string
   InhibKilled?: string
 }
@@ -782,4 +799,6 @@ export interface MediaState {
   duration: number
   /** cuándo se midió la posición (epoch ms), para ir avanzándola */
   updatedAt: number
+  /** volumen de la app de música en Windows (0–1); null si no se puede leer */
+  volume?: number | null
 }

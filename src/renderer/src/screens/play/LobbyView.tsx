@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useMemberName } from '@renderer/lib/names'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { LobbyMember } from '@shared/types'
 import { clock, queueName, QUEUE_CARDS } from '@renderer/lib/queues'
@@ -94,7 +95,7 @@ function MemberCard({
     if (slot === 1) void setPositions(r, r === second ? first : second)
     else void setPositions(first, r)
   }
-  const name = m.gameName ?? m.summonerName ?? 'Invocador'
+  const { name, tag } = useMemberName(m)
   return (
     <motion.div
       layout
@@ -137,7 +138,7 @@ function MemberCard({
       >
         {name}
       </div>
-      <div className="font-ui text-xs text-muted">#{m.tagLine ?? 'EUW'}</div>
+      {tag && <div className="font-ui text-xs text-muted">#{tag}</div>}
 
       {positions && (
         <div className="relative mt-auto flex gap-3">

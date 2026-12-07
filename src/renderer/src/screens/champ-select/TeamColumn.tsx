@@ -5,6 +5,7 @@ import {
   allyPickOrder,
   cellView,
   localPlayer,
+  nextActors,
   SWAP_PATH,
   swapList,
   type CellView,
@@ -137,12 +138,15 @@ function PlayerCard({
   view,
   side,
   index,
-  swaps
+  swaps,
+  next
 }: {
   view: CellView
   side: 'ally' | 'enemy'
   index: number
   swaps?: SwapItem[]
+  /** va justo después del turno actual ('pick' o 'ban') */
+  next: string | null
 }): React.JSX.Element {
   const champ = useGameData((s) => s.championById.get(view.championId))
   const { player, championId, state, isLocal } = view
@@ -164,7 +168,7 @@ function PlayerCard({
         ['--hex-a' as string]: accent,
         ['--hex-b' as string]: side === 'ally' ? 'var(--color-gold-hi)' : '#ffb3bb'
       }}
-      className={`group relative min-h-0 max-h-[120px] flex-1 rounded-xl ${active ? 'hex-border z-10' : ''}`}
+      className={`group relative min-h-0 max-h-[120px] flex-1 rounded-xl ${active ? 'hex-border z-10' : ''} ${!active && next && !locked ? 'opacity-100 ring-1 ring-white/15' : ''}`}
     >
       <div
         className={`relative h-full overflow-hidden rounded-xl border bg-ink-2 ${isLocal ? 'border-gold/70' : 'border-line-soft'}`}
@@ -299,6 +303,33 @@ function PlayerCard({
             </div>
           )}
         </div>
+        {/* Quién elige ahora y quién va después, bien visible */}
+        <AnimatePresence>
+          {active && (
+            <motion.span
+              key="now"
+              initial={{ opacity: 0, y: -8, scale: 0.8 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              className={`absolute top-1.5 z-10 rounded-full px-2 py-0.5 font-ui text-[10px] font-black uppercase tracking-wider text-ink shadow-[0_0_14px_var(--hex-a)] ${mirrored ? 'left-2' : 'right-2'}`}
+              style={{ background: accent }}
+            >
+              {state === 'banning' ? 'Baneando ahora' : 'Eligiendo ahora'}
+            </motion.span>
+          )}
+          {!active && next && !locked && (
+            <motion.span
+              key="next"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className={`absolute top-1.5 z-10 rounded-full border bg-ink/80 px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider ${mirrored ? 'left-2' : 'right-2'}`}
+              style={{ borderColor: accent, color: accent }}
+            >
+              {next === 'ban' ? 'Banea después' : 'Elige después'}
+            </motion.span>
+          )}
+        </AnimatePresence>
         {swaps && swaps.length > 0 && <SwapActions items={swaps} />}
       </div>
     </motion.div>
@@ -316,6 +347,7 @@ export function TeamColumn({
   const me = localPlayer(session)
   const order = allyPickOrder(session)
   const myRole = roleKey(me?.assignedPosition)
+  const upcoming = nextActors(session)
 
   const swapsFor = (cellId: number): SwapItem[] | undefined => {
     if (side !== 'ally' || !me || cellId === me.cellId) return undefined
@@ -353,6 +385,7 @@ export function TeamColumn({
           side={side}
           index={i}
           swaps={swapsFor(p.cellId)}
+          next={upcoming.cells.has(p.cellId) ? upcoming.type : null}
         />
       ))}
     </div>

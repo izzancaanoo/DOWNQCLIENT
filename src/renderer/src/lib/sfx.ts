@@ -2,6 +2,7 @@
  * Sonidos de interfaz sintetizados con WebAudio (sin archivos). Volumen bajo,
  * se pueden silenciar desde la barra de título.
  */
+import { duckMusic } from './music'
 import { settings, useSettings } from '@renderer/stores/settings'
 
 let ctx: AudioContext | null = null
@@ -149,17 +150,27 @@ export const sfx = {
       tone(f, 0.35, { type: 'square', gain: 0.05, delay: 0.12 + i * 0.12 })
     )
   },
-  /** ¡Te toca! Cuerno que sube y golpe. */
+  /**
+   * ¡Te toca! Campanada clara (dos golpes de campana) que destaca sobre la música, que se baja
+   * mientras suena.
+   */
   yourTurn(): void {
-    noise(0.4, 0.3, 0, 500)
-    tone(196, 0.9, { type: 'sawtooth', gain: 0.09, slide: 392 })
-    ;[392, 494, 587, 784].forEach((f, i) =>
-      tone(f, 0.5, { type: 'triangle', gain: 0.2, delay: 0.25 + i * 0.09 })
+    duckMusic(2200)
+    const bell = (base: number, delay: number): void => {
+      tone(base, 1.2, { type: 'sine', gain: 0.32, delay })
+      tone(base * 2, 0.9, { type: 'sine', gain: 0.14, delay })
+      tone(base * 3.01, 0.5, { type: 'triangle', gain: 0.06, delay })
+    }
+    noise(0.12, 0.25, 0, 3000)
+    bell(880, 0)
+    bell(1175, 0.22)
+    ;[1318, 1760].forEach((f, i) =>
+      tone(f, 0.5, { type: 'triangle', gain: 0.16, delay: 0.5 + i * 0.1 })
     )
-    tone(784, 1.1, { type: 'sine', gain: 0.16, delay: 0.62 })
   },
   /** Quedan 10 s: alarma doble. */
   hurry(): void {
+    duckMusic(1200)
     for (let i = 0; i < 3; i++) {
       tone(1175, 0.12, { type: 'square', gain: 0.09, delay: i * 0.28 })
       tone(880, 0.12, { type: 'square', gain: 0.09, delay: i * 0.28 + 0.13 })

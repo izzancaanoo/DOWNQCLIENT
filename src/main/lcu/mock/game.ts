@@ -282,7 +282,7 @@ export class GameModule {
       h.gold += 150
       h.damage += randInt(300, 1200)
     }
-    if (first) this.event('FirstBlood', { KillerName: killer.gameName })
+    if (first) this.event('FirstBlood', { Recipient: killer.gameName })
     this.event('ChampionKill', {
       KillerName: killer.gameName,
       VictimName: victim.gameName,

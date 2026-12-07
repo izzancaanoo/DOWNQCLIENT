@@ -4,6 +4,7 @@ import type {
   Conversation,
   Friend,
   FriendGroup,
+  FriendRequest,
   GameflowPhase
 } from '../../../shared/types'
 import type { World } from './world'
@@ -116,7 +117,29 @@ export class SocialModule {
   }
 
   /** Arranca la simulación de presencia y mensajes espontáneos. */
+  private requests: FriendRequest[] = []
+
+  /** Solicitud de amistad entrante (en el demo, al rato de abrir y de vez en cuando). */
+  private incomingRequest(): void {
+    const p = fakePlayer()
+    const r: FriendRequest = {
+      puuid: p.puuid,
+      pid: `${p.puuid}@eu1.pvp.net`,
+      id: `${p.puuid}@eu1.pvp.net`,
+      summonerId: p.summonerId,
+      gameName: p.gameName,
+      gameTag: p.tagLine,
+      icon: p.icon,
+      direction: 'in'
+    }
+    this.requests.push(r)
+    this.w.emit(`/lol-chat/v2/friend-requests/${r.puuid}`, r, 'Create')
+    this.w.emit('/lol-chat/v2/friend-requests', this.requests, 'Update')
+  }
+
   start(): void {
+    this.w.later(20_000, () => this.incomingRequest())
+    this.w.every(240_000, () => chance(0.5) && this.incomingRequest())
     this.w.every(9000, () => this.drift())
     const spontaneous = (): void => {
       this.w.later(rand(60_000, 110_000), () => {
@@ -150,6 +173,24 @@ export class SocialModule {
         if (!f) return fail(404, 'Amigo no encontrado')
         this.friends = this.friends.filter((x) => x !== f)
         this.w.emit(`/lol-chat/v1/friends/${f.id}`, null, 'Delete')
+        return noContent()
+      }),
+      route('GET', '/lol-chat/v2/friend-requests', () => ok(this.requests)),
+      route('PUT', '/lol-chat/v2/friend-requests/:id', ({ params }) => {
+        const r = this.requests.find((x) => x.puuid === params[0])
+        if (!r) return fail(404, 'Solicitud no encontrada')
+        this.requests = this.requests.filter((x) => x !== r)
+        const f = this.makeFriend(r.gameName, r.gameTag)
+        f.availability = 'chat'
+        f.lol.gameStatus = 'outOfGame'
+        this.friends.push(f)
+        this.w.emit(`/lol-chat/v2/friend-requests/${r.puuid}`, null, 'Delete')
+        this.w.emit(`/lol-chat/v1/friends/${f.id}`, f, 'Create')
+        return noContent()
+      }),
+      route('DELETE', '/lol-chat/v2/friend-requests/:id', ({ params }) => {
+        this.requests = this.requests.filter((x) => x.puuid !== params[0])
+        this.w.emit(`/lol-chat/v2/friend-requests/${params[0]}`, null, 'Delete')
         return noContent()
       }),
       route('POST', '/lol-chat/v2/friend-requests', ({ body }) => {

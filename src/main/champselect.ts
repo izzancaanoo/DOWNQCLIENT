@@ -47,8 +47,9 @@ export class ChampSelectService extends EventEmitter {
   }
 
   async act(intent: ChampSelectIntent, championId: number): Promise<void> {
-    // Siempre con la sesión recién pedida: un evento perdido no debe dejarnos con una acción vieja.
-    await this.refresh().catch(() => {})
+    // Con la sesión que ya tenemos (llega por eventos) para no perder tiempo; si no cuadra, se
+    // pide de nuevo por si se perdió algún evento.
+    if (!this.session || !findMyAction(this.session)) await this.refresh().catch(() => {})
     const session = this.session
     if (!session) throw new Error('No estás en selección de campeones')
     const action = findMyAction(session)
@@ -101,19 +102,43 @@ export class ChampSelectService extends EventEmitter {
     )
   }
 
-  /** ¿La acción ya figura como completada? (espera un poco a que el cliente la procese) */
+  /**
+   * ¿La acción ya figura como completada? Responde en cuanto llega el evento de la sesión (lo
+   * normal, casi al instante) y, si no llega, lo comprueba pidiendo la sesión.
+   */
   private async isCompleted(actionId: number): Promise<boolean> {
-    for (let i = 0; i < 4; i++) {
-      await new Promise((r) => setTimeout(r, 200 + i * 150))
-      const res = await this.lcu.request<ChampSelectSession>('GET', SESSION_URI)
-      if (!res.ok) return false
-      const a = res.data.actions.flat().find((x) => x.id === actionId)
-      if (!a || a.completed) {
-        this.set(res.data)
-        return true
-      }
+    const done = (s: ChampSelectSession | null): boolean => {
+      const a = s?.actions.flat().find((x) => x.id === actionId)
+      return !!s && (!a || a.completed)
     }
-    return false
+    if (done(this.session)) return true
+    const viaEvent = new Promise<boolean>((resolve) => {
+      const on = (s: ChampSelectSession | null): void => {
+        if (!done(s)) return
+        this.off('session', on)
+        resolve(true)
+      }
+      this.on('session', on)
+      setTimeout(() => {
+        this.off('session', on)
+        resolve(false)
+      }, 1200)
+    })
+    const viaPoll = (async (): Promise<boolean> => {
+      for (const wait of [60, 150, 300, 500]) {
+        await new Promise((r) => setTimeout(r, wait))
+        const res = await this.lcu.request<ChampSelectSession>('GET', SESSION_URI)
+        if (res.ok && done(res.data)) {
+          this.set(res.data)
+          return true
+        }
+      }
+      return false
+    })()
+    return Promise.race([
+      viaEvent.then((ok) => ok || viaPoll),
+      viaPoll.then((ok) => ok || viaEvent)
+    ])
   }
 
   private lastLog = ''

@@ -34,6 +34,7 @@ export function Sidebar(): React.JSX.Element {
   const { route, go } = useUi()
   const summoner = useLcu((s) => s.summoner)
   const unread = useSocial((s) => Object.values(s.unread).reduce((a, b) => a + b, 0))
+  const requests = useSocial((s) => s.requests.length)
   const online = useSocial(
     (s) =>
       s.friends.filter((f) => !['offline', 'mobile'].includes(f.availability ?? 'offline')).length
@@ -82,7 +83,7 @@ export function Sidebar(): React.JSX.Element {
       </motion.button>
       {ITEMS.map(({ id, label, Icon }, i) => {
         const active = route === id
-        const badge = id === 'friends' ? unread : 0
+        const badge = id === 'friends' ? unread + requests : 0
         return (
           <motion.button
             key={id}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { isSystemChat } from '@shared/chat'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import type { Friend } from '@shared/types'
 import { normalize } from '@renderer/lib/champSelect'
@@ -180,7 +181,7 @@ function Chat({ friend }: { friend: Friend }): React.JSX.Element {
   const invite = useLobby((s) => s.invite)
   const [text, setText] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
-  const list = messages[friend.id] ?? []
+  const list = (messages[friend.id] ?? []).filter((m) => !isSystemChat(m))
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
@@ -305,6 +306,52 @@ function Chat({ friend }: { friend: Friend }): React.JSX.Element {
         </div>
       </div>
     </motion.div>
+  )
+}
+
+/** Solicitudes de amistad recibidas, con aceptar y rechazar. */
+function Requests(): React.JSX.Element | null {
+  const requests = useSocial((s) => s.requests)
+  const answer = useSocial((s) => s.answerRequest)
+  if (!requests.length) return null
+  return (
+    <div className="flex flex-col gap-1.5 rounded-2xl border border-gold/40 bg-gold/[0.06] p-2.5">
+      <div className="ui-label px-1 text-[10px] text-gold-hi">
+        Solicitudes de amistad · {requests.length}
+      </div>
+      <AnimatePresence initial={false}>
+        {requests.map((r) => (
+          <motion.div
+            key={r.puuid}
+            layout
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, height: 0 }}
+            className="flex items-center gap-2 rounded-xl bg-ink/60 px-2 py-1.5"
+          >
+            <Avatar icon={r.icon ?? 29} size={30} />
+            <div className="min-w-0 flex-1 truncate font-ui text-sm font-semibold">
+              {r.gameName}
+              <span className="font-normal text-muted">#{r.gameTag}</span>
+            </div>
+            <button
+              onClick={() => void answer(r, true)}
+              title="Aceptar"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-win/60 text-win hover:bg-win/15"
+            >
+              ✓
+            </button>
+            <button
+              onClick={() => void answer(r, false)}
+              title="Rechazar"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-loss/60 text-loss hover:bg-loss/15"
+            >
+              ✕
+            </button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
   )
 }
 
@@ -438,6 +485,7 @@ export function Friends(): React.JSX.Element {
               </motion.div>
             )}
           </AnimatePresence>
+          <Requests />
 
           <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
             <LayoutGroup>

@@ -1,4 +1,5 @@
 import { phaseDeadline } from '../../shared/timer'
+import { isSystemChat } from '../../shared/chat'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
@@ -577,7 +578,7 @@ export class RemotePickServer extends EventEmitter {
 
   private chatLine(m: ChatMessage | null): ChatLine | null {
     if (!m || typeof m.body !== 'string') return null
-    if (m.type === 'system' || /^(joined|left)_room$/i.test(m.body)) return null
+    if (isSystemChat(m)) return null
     const mine =
       m.fromId === this.me.id || (!!this.me.summonerId && m.fromSummonerId === this.me.summonerId)
     const session = this.champSelect.session

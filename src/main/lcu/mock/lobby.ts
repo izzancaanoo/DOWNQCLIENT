@@ -6,7 +6,7 @@ import type {
   ReceivedInvitation
 } from '../../../shared/types'
 import type { World } from './world'
-import type { DraftParticipant } from './champselect'
+import type { DraftParticipant, DraftStart } from './champselect'
 import {
   chance,
   fail,
@@ -189,7 +189,11 @@ export class LobbyModule {
       gameConfig: {
         queueId,
         isCustom: custom,
-        maxLobbySize: custom ? (cfg?.gameMode === 'PRACTICETOOL' ? 5 : 10) : q.maxLobbySize,
+        maxLobbySize: custom
+          ? cfg?.gameMode === 'PRACTICETOOL'
+            ? 5
+            : Math.max(1, Math.min(5, cfg?.teamSize ?? 5)) * 2
+          : q.maxLobbySize,
         showPositionSelector: custom ? false : q.positions,
         gameMode: custom ? (cfg?.gameMode ?? 'CLASSIC') : q.gameMode,
         mapId: custom ? (cfg?.mapId ?? 11) : q.mapId,
@@ -202,7 +206,7 @@ export class LobbyModule {
         pickType: custom
           ? cfg?.gameMode === 'PRACTICETOOL'
             ? 'SimulPickStrategy'
-            : 'TournamentPickStrategy'
+            : (PICK_STRATEGY[cfg?.mutators?.id ?? 6] ?? 'TournamentPickStrategy')
           : undefined
       },
       members: [me],
@@ -665,7 +669,7 @@ export class LobbyModule {
         : l.gameConfig.customTeam100
     const toTeam = (members: LobbyMember[]): DraftParticipant[] => {
       const list = members.map((m, i) => participant(m, POSITIONS[i % 5], m.summonerId === id))
-      // Huecos vacíos: jugadores de relleno para que el draft 5v5 esté completo.
+      // Huecos vacíos: jugadores de relleno para que el draft 5v5 del demo esté completo.
       for (let i = list.length; i < 5; i++) list.push(fromFake(fakePlayer(), POSITIONS[i]))
       return list
     }
@@ -684,7 +688,7 @@ export class LobbyModule {
       return noContent()
     }
     await this.w.champSelect.start({
-      mode: 'tournament',
+      mode: STRATEGY_MODE[l.gameConfig.pickType ?? ''] ?? 'tournament',
       queueId: CUSTOM_QUEUE,
       isCustom: true,
       allies: toTeam(myTeam),
@@ -695,13 +699,31 @@ export class LobbyModule {
   }
 }
 
+const PICK_STRATEGY: Record<number, string> = {
+  1: 'SimulPickStrategy',
+  2: 'DraftModeSinglePickStrategy',
+  4: 'AllRandomPickStrategy',
+  6: 'TournamentPickStrategy'
+}
+const STRATEGY_MODE: Record<string, DraftStart['mode']> = {
+  SimulPickStrategy: 'blind',
+  DraftModeSinglePickStrategy: 'ranked',
+  AllRandomPickStrategy: 'random',
+  TournamentPickStrategy: 'tournament'
+}
+
 interface CreateBody {
   queueId?: number
   isCustom?: boolean
   customGameLobby?: {
     lobbyName?: string
     lobbyPassword?: string
-    configuration?: { gameMode?: string; mapId?: number; teamSize?: number }
+    configuration?: {
+      gameMode?: string
+      mapId?: number
+      teamSize?: number
+      mutators?: { id?: number }
+    }
   }
 }
 interface BotBody {

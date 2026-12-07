@@ -30,6 +30,7 @@ import { SkinCarousel } from './SkinCarousel'
 import { LockBurst, SwapPrompt } from './Effects'
 import { BuildButton } from './BuildPanel'
 import { TeamChat } from './TeamChat'
+import { Bench } from './Bench'
 import { applyRunes, applySpells, autoImportEnabled, sendItemSet } from '@renderer/lib/builds'
 import { useLcu } from '@renderer/stores/lcu'
 import { toast } from '@renderer/stores/toast'
@@ -49,6 +50,8 @@ export function ChampSelect(): React.JSX.Element {
   const [gameMode, setGameMode] = useState('CLASSIC')
   const [busy, setBusy] = useState(false)
   const [burst, setBurst] = useState<Burst | null>(null)
+  /** efecto ya mostrado al pulsar (para no repetirlo cuando lo confirme el cliente) */
+  const [optimistic, setOptimistic] = useState<string | null>(null)
 
   useEffect(() => start(), [start])
   useEffect(() => {
@@ -63,7 +66,14 @@ export function ChampSelect(): React.JSX.Element {
   const mine = session
     ? flatActions(session).filter((a) => a.actorCellId === session.localPlayerCellId && a.completed)
     : []
-  const lockedChamp = mine.find((a) => a.type === 'pick')?.championId ?? 0
+  // En «Todo aleatorio» (y ARAM) no hay turnos: el campeón llega asignado.
+  const hasPickTurn = session
+    ? flatActions(session).some(
+        (a) => a.actorCellId === session.localPlayerCellId && a.type === 'pick'
+      )
+    : true
+  const assigned = !hasPickTurn || session?.benchEnabled ? (me?.championId ?? 0) : 0
+  const lockedChamp = mine.find((a) => a.type === 'pick')?.championId ?? assigned
   const bannedChamp = mine.find((a) => a.type === 'ban')?.championId ?? 0
   const locked = lockedChamp > 0
   const completedCount = session
@@ -89,16 +99,19 @@ export function ChampSelect(): React.JSX.Element {
   if (burstKey !== lastBurstKey) {
     const [prevLock, prevBan] = lastBurstKey.split(':').map(Number)
     setLastBurstKey(burstKey)
-    if (lockedChamp && lockedChamp !== prevLock)
-      setBurst({ kind: 'lock', championId: lockedChamp, key: burstKey })
-    else if (bannedChamp && bannedChamp !== prevBan)
-      setBurst({ kind: 'ban', championId: bannedChamp, key: burstKey })
+    if (lockedChamp && lockedChamp !== prevLock) {
+      if (optimistic === `lock:${lockedChamp}`) setOptimistic(null)
+      else setBurst({ kind: 'lock', championId: lockedChamp, key: burstKey })
+    } else if (bannedChamp && bannedChamp !== prevBan) {
+      if (optimistic === `ban:${bannedChamp}`) setOptimistic(null)
+      else setBurst({ kind: 'ban', championId: bannedChamp, key: burstKey })
+    }
   }
   useEffect(() => {
     if (!burst) return
     if (burst.kind === 'lock') sfx.lockIn()
     else sfx.ban()
-    const t = setTimeout(() => setBurst(null), 1700)
+    const t = setTimeout(() => setBurst(null), burst.kind === 'ban' ? 2200 : 1700)
     return () => clearTimeout(t)
   }, [burst])
 
@@ -163,9 +176,17 @@ export function ChampSelect(): React.JSX.Element {
       return
     }
     setBusy(true)
+    // El efecto sale al instante, sin esperar a que el cliente de LoL lo confirme.
+    const kind = isBan ? 'ban' : 'lock'
+    if (selected > 0) {
+      setOptimistic(`${kind}:${selected}`)
+      setBurst({ kind, championId: selected, key: `now:${kind}:${selected}` })
+    }
     try {
       await api.champSelect.lock(selected === NO_BAN ? 0 : selected)
     } catch (err) {
+      setOptimistic(null)
+      setBurst(null)
       sfx.error()
       toastError(err)
     } finally {
@@ -248,7 +269,12 @@ export function ChampSelect(): React.JSX.Element {
               transition={{ duration: showSkins ? 0.5 : 0.35, ease: [0.22, 1, 0.36, 1] }}
             >
               {showSkins && me ? (
-                <SkinCarousel me={me} />
+                <div className="flex h-full min-h-0 flex-col">
+                  <Bench session={session} />
+                  <div className="min-h-0 flex-1">
+                    <SkinCarousel me={me} />
+                  </div>
+                </div>
               ) : (
                 <ChampionGrid
                   session={session}

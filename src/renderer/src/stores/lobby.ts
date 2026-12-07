@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { customBody, type CustomConfig } from '@shared/customGame'
 import type {
   Lobby,
   LobbySearchState,
@@ -21,7 +22,7 @@ interface LobbyStore {
   answerInvitation(id: string, accept: boolean): Promise<void>
   refresh(): Promise<void>
   create(queueId: number): Promise<void>
-  createCustom(name: string, password: string): Promise<void>
+  createCustom(config: CustomConfig): Promise<void>
   /** Herramienta de práctica (personalizada de un jugador en la Grieta). */
   createPractice(): Promise<void>
   leave(): Promise<void>
@@ -106,44 +107,51 @@ export const useLobby = create<LobbyStore>((set, get) => ({
   },
 
   create: (queueId) => run(lcu('POST', '/lol-lobby/v2/lobby', { queueId })),
-  createCustom: (name, password) =>
-    run(
-      lcu('POST', '/lol-lobby/v2/lobby', {
-        isCustom: true,
-        customGameLobby: {
-          lobbyName: name,
-          lobbyPassword: password,
-          // mutator 6 = draft de torneo
-          configuration: {
-            gameMode: 'CLASSIC',
-            mapId: 11,
-            mutators: { id: 6 },
-            teamSize: 5,
-            spectatorPolicy: 'AllAllowed'
-          }
+  async createCustom(config) {
+    // Si ya estás en otra sala, se sale primero: el cliente no deja crear otra encima.
+    if (get().lobby) await lcu('DELETE', '/lol-lobby/v2/lobby').catch(() => {})
+    try {
+      await lcu('POST', '/lol-lobby/v2/lobby', customBody(config))
+    } catch (err) {
+      window.downq?.win.log('personalizada', 'no se pudo crear:', (err as Error).message)
+      toastError(err)
+    }
+  },
+  async createPractice() {
+    // Si ya hay una sala (p. ej. de una cola), se sale primero: el cliente no deja crear otra.
+    if (get().lobby) await lcu('DELETE', '/lol-lobby/v2/lobby').catch(() => {})
+    const config = (teamSize: number, extra: Record<string, unknown> = {}): unknown => ({
+      isCustom: true,
+      customGameLobby: {
+        lobbyName: 'Herramienta de práctica',
+        lobbyPassword: '',
+        configuration: {
+          gameMode: 'PRACTICETOOL',
+          gameMutator: '',
+          gameServerRegion: '',
+          mapId: 11,
+          mutators: { id: 1 },
+          spectatorPolicy: 'AllAllowed',
+          teamSize,
+          ...extra
         }
-      })
-    ),
-  createPractice: () =>
-    run(
-      lcu('POST', '/lol-lobby/v2/lobby', {
-        isCustom: true,
-        customGameLobby: {
-          lobbyName: 'Herramienta de práctica',
-          lobbyPassword: '',
-          configuration: {
-            gameMode: 'PRACTICETOOL',
-            gameMutator: '',
-            gameServerRegion: '',
-            mapId: 11,
-            mutators: { id: 1 },
-            spectatorPolicy: 'AllAllowed',
-            // Hasta 5 jugadores: puedes invitar a tus amigos a entrenar contigo.
-            teamSize: 5
-          }
-        }
-      })
-    ),
+      }
+    })
+    // Hasta 5 jugadores para entrenar con amigos; si el cliente no lo acepta, solo.
+    const variants = [config(5), config(1), config(5, { gameTypeConfig: { id: 1 } })]
+    let lastErr: unknown = null
+    for (const [i, body] of variants.entries()) {
+      try {
+        await lcu('POST', '/lol-lobby/v2/lobby', body)
+        if (i > 0) window.downq?.win.log('práctica', `creada con la variante ${i + 1}`)
+        return
+      } catch (err) {
+        lastErr = err
+        window.downq?.win.log('práctica', `variante ${i + 1} rechazada:`, (err as Error).message)
+      }
+    }
+    toastError(lastErr)
+  },
   leave: () => run(lcu('DELETE', '/lol-lobby/v2/lobby')),
   setPositions: (first, second) =>
     run(

@@ -79,6 +79,7 @@ export class BountyTracker {
         ? players.find(
             (p) =>
               p.riotIdGameName === name ||
+              p.riotIdGameName === name.split('#')[0] ||
               p.summonerName === name ||
               p.summonerName.split('#')[0] === name
           )

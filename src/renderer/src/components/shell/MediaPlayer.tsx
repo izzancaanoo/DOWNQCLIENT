@@ -91,6 +91,87 @@ function Equalizer({ color }: { color: string }): React.JSX.Element {
 const ctrl =
   'flex items-center justify-center rounded-full text-fg/80 transition-colors hover:text-fg disabled:opacity-30'
 
+/** Volumen de la app de música (mezclador de Windows). Arrastrar lo cambia al momento. */
+function Volume({ value, color }: { value: number; color: string }): React.JSX.Element {
+  const [local, setLocal] = useState<number | null>(null)
+  const [beforeMute, setBeforeMute] = useState(0.6)
+  const last = useRef(0)
+  const v = local ?? value
+  const send = (level: number, force = false): void => {
+    const now = Date.now()
+    if (!force && now - last.current < 70) return
+    last.current = now
+    window.downq.media.setVolume(level)
+  }
+  const pct = Math.round(v * 100)
+  return (
+    <div className="mt-3 flex items-center gap-2.5">
+      <button
+        onClick={() => {
+          if (v > 0) {
+            setBeforeMute(v)
+            send(0, true)
+            setLocal(0)
+          } else {
+            send(beforeMute || 0.5, true)
+            setLocal(beforeMute || 0.5)
+          }
+          setTimeout(() => setLocal(null), 2500)
+        }}
+        className={`${ctrl} h-7 w-7`}
+        title={v > 0 ? 'Silenciar' : 'Quitar silencio'}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-[18px] w-[18px]"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="none" />
+          {v === 0 ? (
+            <path d="M17 9l5 6M22 9l-5 6" />
+          ) : (
+            <>
+              <path d="M16.5 9.5a3.5 3.5 0 0 1 0 5" />
+              {v > 0.5 && <path d="M19 7a7 7 0 0 1 0 10" />}
+            </>
+          )}
+        </svg>
+      </button>
+      <div className="relative flex h-5 flex-1 items-center">
+        <div className="absolute inset-x-0 h-1.5 rounded-full bg-white/12" />
+        <div
+          className="absolute left-0 h-1.5 rounded-full"
+          style={{ width: `${pct}%`, background: color }}
+        />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={pct}
+          onChange={(e) => {
+            const level = Number(e.target.value) / 100
+            setLocal(level)
+            send(level)
+          }}
+          onPointerUp={(e) => {
+            const level = Number((e.target as HTMLInputElement).value) / 100
+            send(level, true)
+            setTimeout(() => setLocal(null), 2500)
+          }}
+          className="dq-volume absolute inset-0 w-full cursor-pointer appearance-none bg-transparent"
+          style={{ ['--thumb' as string]: color }}
+          title="Volumen de la música"
+        />
+      </div>
+      <span className="w-8 text-right font-ui text-[10px] tabular-nums text-muted">{pct}%</span>
+    </div>
+  )
+}
+
 /** Botón de Spotify / YouTube Music en la barra de arriba, con su reproductor. */
 export function MediaPlayer(): React.JSX.Element | null {
   const link = useSettings((s) => s.musicLink)
@@ -120,7 +201,17 @@ export function MediaPlayer(): React.JSX.Element | null {
         className={`flex h-7 items-center gap-1.5 rounded-full px-1.5 transition-colors hover:bg-white/5 ${open ? 'bg-white/10' : ''}`}
         title={active ? `${state.title} · ${state.artist}` : svc.name}
       >
-        <ServiceLogo service={link} />
+        {active && state.artwork ? (
+          <span className="relative">
+            <img src={state.artwork} alt="" className="h-5 w-5 rounded object-cover" />
+            <ServiceLogo
+              service={link}
+              className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full ring-1 ring-ink"
+            />
+          </span>
+        ) : (
+          <ServiceLogo service={link} />
+        )}
         {active && state.playing && <Equalizer color={svc.color} />}
       </button>
 
@@ -131,25 +222,33 @@ export function MediaPlayer(): React.JSX.Element | null {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className="absolute right-0 top-9 z-50 w-[340px] overflow-hidden rounded-2xl border border-line bg-ink/95 shadow-2xl backdrop-blur-xl"
+            className="absolute right-0 top-9 z-50 w-[360px] overflow-hidden rounded-3xl border border-white/10 bg-ink/95 shadow-[0_24px_60px_-12px_rgb(0_0_0/0.8)] backdrop-blur-xl"
           >
             {/* fondo con la carátula difuminada */}
-            {active && state.artwork && (
-              <img
-                src={state.artwork}
-                alt=""
-                className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-25 blur-2xl"
-              />
-            )}
-            <div className="relative p-4">
-              <div className="mb-3 flex items-center gap-2">
-                <ServiceLogo service={link} className="h-3.5 w-3.5" />
+            <AnimatePresence>
+              {active && state.artwork && (
+                <motion.img
+                  key={state.artwork.slice(-40)}
+                  src={state.artwork}
+                  alt=""
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 0.55 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.8 }}
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-150 object-cover blur-3xl saturate-150"
+                />
+              )}
+            </AnimatePresence>
+            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(7_10_18/0.35),rgb(7_10_18/0.88)_70%)]" />
+            <div className="relative p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <ServiceLogo service={link} className="h-4 w-4" />
                 <span className="ui-label text-[10px]" style={{ color: svc.color }}>
                   {svc.name}
                 </span>
                 <button
                   onClick={() => window.downq.media.open(link)}
-                  className="ml-auto font-ui text-[10px] text-muted hover:text-fg"
+                  className="ml-auto rounded-full bg-white/5 px-2.5 py-1 font-ui text-[10px] text-fg/70 transition-colors hover:bg-white/10 hover:text-fg"
                 >
                   Abrir {svc.name} ↗
                 </button>
@@ -157,26 +256,39 @@ export function MediaPlayer(): React.JSX.Element | null {
 
               {active ? (
                 <>
-                  <div className="flex items-center gap-3">
-                    {state.artwork ? (
-                      <img
-                        src={state.artwork}
-                        alt=""
-                        className="h-16 w-16 shrink-0 rounded-lg object-cover shadow-lg"
-                      />
-                    ) : (
-                      <div
-                        className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg"
-                        style={{ background: `linear-gradient(135deg, ${svc.color}55, #0b1222)` }}
+                  <div className="flex flex-col items-center text-center">
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={`${state.title}|${state.artist}`}
+                        initial={{ opacity: 0, scale: 0.9, rotate: -3 }}
+                        animate={{ opacity: 1, scale: state.playing ? 1 : 0.94, rotate: 0 }}
+                        exit={{ opacity: 0, scale: 0.9, rotate: 3 }}
+                        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                        className="relative"
                       >
-                        <ServiceLogo service={link} className="h-7 w-7 opacity-80" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="truncate font-ui text-sm font-semibold text-fg">
+                        {state.artwork ? (
+                          <img
+                            src={state.artwork}
+                            alt=""
+                            className="h-44 w-44 rounded-2xl object-cover shadow-[0_18px_40px_-8px_rgb(0_0_0/0.75)] ring-1 ring-white/10"
+                          />
+                        ) : (
+                          <div
+                            className="flex h-44 w-44 items-center justify-center rounded-2xl shadow-[0_18px_40px_-8px_rgb(0_0_0/0.75)]"
+                            style={{
+                              background: `linear-gradient(135deg, ${svc.color}66, #0b1222)`
+                            }}
+                          >
+                            <ServiceLogo service={link} className="h-14 w-14 opacity-80" />
+                          </div>
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
+                    <div className="mt-4 w-full min-w-0">
+                      <div className="truncate font-ui text-base font-bold text-fg">
                         {state.title}
                       </div>
-                      <div className="truncate font-ui text-xs text-muted">
+                      <div className="truncate font-ui text-xs text-fg/60">
                         {state.artist}
                         {state.album && ` · ${state.album}`}
                       </div>
@@ -184,59 +296,80 @@ export function MediaPlayer(): React.JSX.Element | null {
                   </div>
 
                   {state.duration > 0 && (
-                    <div className="mt-3">
-                      <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                    <div className="mt-4">
+                      <div className="h-1 overflow-hidden rounded-full bg-white/12">
                         <div
                           className="h-full rounded-full transition-[width] duration-500 ease-linear"
                           style={{ width: `${progress * 100}%`, background: svc.color }}
                         />
                       </div>
-                      <div className="mt-1 flex justify-between font-ui text-[10px] tabular-nums text-muted">
+                      <div className="mt-1 flex justify-between font-ui text-[10px] tabular-nums text-fg/50">
                         <span>{mmss(position)}</span>
                         <span>{mmss(state.duration)}</span>
                       </div>
                     </div>
                   )}
 
-                  <div className="mt-2 flex items-center justify-center gap-5">
+                  <div className="mt-1 flex items-center justify-center gap-6">
                     <button
                       onClick={() => send('prev')}
-                      className={`${ctrl} h-8 w-8`}
+                      className={`${ctrl} h-9 w-9`}
                       title="Anterior"
                     >
-                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+                      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
                         <path d="M6 5h2v14H6zM20 5v14L9 12z" />
                       </svg>
                     </button>
                     <motion.button
                       whileTap={{ scale: 0.9 }}
+                      whileHover={{ scale: 1.06 }}
                       onClick={() => send('toggle')}
-                      className="flex h-11 w-11 items-center justify-center rounded-full bg-fg text-ink shadow-lg"
+                      className="flex h-14 w-14 items-center justify-center rounded-full text-ink shadow-[0_8px_24px_-6px_rgb(0_0_0/0.7)]"
+                      style={{ background: svc.color }}
                       title={state.playing ? 'Pausa' : 'Reproducir'}
                     >
                       {state.playing ? (
-                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+                        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
                           <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
                         </svg>
                       ) : (
-                        <svg viewBox="0 0 24 24" className="ml-0.5 h-5 w-5" fill="currentColor">
+                        <svg viewBox="0 0 24 24" className="ml-0.5 h-6 w-6" fill="currentColor">
                           <path d="M7 4.5v15L19.5 12z" />
                         </svg>
                       )}
                     </motion.button>
                     <button
                       onClick={() => send('next')}
-                      className={`${ctrl} h-8 w-8`}
+                      className={`${ctrl} h-9 w-9`}
                       title="Siguiente"
                     >
-                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+                      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
                         <path d="M16 5h2v14h-2zM4 5v14l11-7z" />
                       </svg>
                     </button>
                   </div>
+
+                  {typeof state.volume === 'number' ? (
+                    <Volume value={state.volume} color={svc.color} />
+                  ) : (
+                    <div className="mt-3 text-center font-ui text-[10px] text-muted">
+                      El volumen aparece en cuanto Windows detecta el sonido de la app.
+                    </div>
+                  )}
+                  {link === 'ytmusic' && typeof state.volume === 'number' && (
+                    <div className="mt-1 text-center font-ui text-[9px] text-muted">
+                      En el navegador, el volumen afecta a todo el navegador.
+                    </div>
+                  )}
                 </>
               ) : (
-                <div className="flex flex-col items-center gap-3 py-3 text-center">
+                <div className="flex flex-col items-center gap-3 py-4 text-center">
+                  <div
+                    className="flex h-24 w-24 items-center justify-center rounded-2xl"
+                    style={{ background: `linear-gradient(135deg, ${svc.color}44, #0b1222)` }}
+                  >
+                    <ServiceLogo service={link} className="h-10 w-10 opacity-80" />
+                  </div>
                   <p className="font-ui text-xs leading-relaxed text-muted">
                     {link === 'spotify'
                       ? 'Abre la aplicación de Spotify y pon algo de música.'

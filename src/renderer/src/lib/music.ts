@@ -199,6 +199,18 @@ class Engine {
     this.mood = mood
   }
 
+  /** Baja la música un momento para que se oiga bien un aviso. */
+  duck(ms: number): void {
+    if (!this.ctx || !this.master || this.mood === 'off') return
+    const t = this.ctx.currentTime
+    const g = this.master.gain
+    const now = g.value
+    g.cancelScheduledValues(t)
+    g.setValueAtTime(now, t)
+    g.linearRampToValueAtTime(now * 0.15, t + 0.08)
+    g.setTargetAtTime(now, t + ms / 1000, 0.4)
+  }
+
   private stop(): void {
     this.mood = 'off'
     if (this.timer) clearInterval(this.timer)
@@ -493,4 +505,13 @@ export function setExternalPlaying(playing: boolean): void {
   if (playing === external) return
   external = playing
   update()
+}
+
+/** Baja la música mientras suena un aviso importante (p. ej. «te toca»). */
+export function duckMusic(ms = 1800): void {
+  try {
+    engine.duck(ms)
+  } catch {
+    /* sin audio */
+  }
 }

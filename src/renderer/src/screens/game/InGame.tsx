@@ -46,10 +46,7 @@ function Diff({ value, className = '' }: { value: number; className?: string }):
 function MyBounty({ value }: { value: number }): React.JSX.Element {
   const v = roundBounty(value)
   return (
-    <div
-      className="mt-1"
-      title="Estimado con las reglas de Riot a partir de tus asesinatos, asistencias y farmeo. El juego no da este dato en su API; leerlo de la memoria sería baneable."
-    >
+    <div title="Estimado con las reglas de Riot a partir de tus asesinatos, asistencias y farmeo. El juego no da este dato en su API; leerlo de la memoria sería baneable.">
       <div className="text-muted">Tu shutdown</div>
       <motion.div
         key={v}
@@ -103,7 +100,7 @@ function PlayerRow({
       initial={{ opacity: 0, x: mirrored ? 40 : -40 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: index * 0.06, duration: 0.5, ease: EASE }}
-      className={`relative flex items-center gap-2 overflow-hidden rounded-xl border px-2.5 py-2 ${mirrored ? 'flex-row-reverse text-right' : ''} ${
+      className={`relative flex max-h-24 min-h-0 flex-1 items-center gap-2 overflow-hidden rounded-xl border px-2.5 py-1 ${mirrored ? 'flex-row-reverse text-right' : ''} ${
         local ? 'border-gold/60 bg-gold/[0.09]' : 'border-line-soft bg-ink-2/70'
       }`}
     >
@@ -293,9 +290,12 @@ export function InGame(): React.JSX.Element {
   const count = (name: string, t: 'ORDER' | 'CHAOS'): number =>
     live.events.Events.filter((e) => e.EventName === name && team(e.KillerName) === t).length
 
-  // Tu equipo siempre a la izquierda.
+  // Como en el juego: el lado azul a la izquierda y el rojo a la derecha. Los nombres y los
+  // colores dicen cuál es tu equipo.
   const ally: 'ORDER' | 'CHAOS' = localPlayer?.team ?? 'ORDER'
   const enemy: 'ORDER' | 'CHAOS' = ally === 'ORDER' ? 'CHAOS' : 'ORDER'
+  const sides: ('ORDER' | 'CHAOS')[] = ['ORDER', 'CHAOS']
+  const tone = (t: 'ORDER' | 'CHAOS'): string => (t === ally ? 'text-arc' : 'text-loss')
 
   const price = (id: number): number => itemById.get(id)?.priceTotal ?? 0
   const gold = new Map(live.allPlayers.map((p) => [p, itemGold(p, price)]))
@@ -308,77 +308,78 @@ export function InGame(): React.JSX.Element {
     const rival = live.allPlayers.find((x) => x.team !== p.team && x.position === p.position)
     return rival ? (gold.get(p) ?? 0) - (gold.get(rival) ?? 0) : null
   }
-  const goldShare = allyGold + enemyGold > 0 ? allyGold / (allyGold + enemyGold) : 0.5
+  const blueGold = teamGold('ORDER')
+  const redGold = teamGold('CHAOS')
+  const blueShare = blueGold + redGold > 0 ? blueGold / (blueGold + redGold) : 0.5
+
+  const scoreBox = (t: 'ORDER' | 'CHAOS'): React.JSX.Element => (
+    <div className={t === 'ORDER' ? 'text-right' : ''}>
+      <motion.div
+        key={score(t)}
+        initial={{ scale: 1.5 }}
+        animate={{ scale: 1 }}
+        className={`font-display text-4xl font-bold leading-none ${tone(t)}`}
+      >
+        {score(t)}
+      </motion.div>
+      <div className="mt-1 whitespace-nowrap font-ui text-[11px] text-muted">
+        🏰 {count('TurretKilled', t)} · 🐉 {count('DragonKill', t)} · 👁 {count('BaronKill', t)}
+      </div>
+    </div>
+  )
 
   return (
-    <div className="flex h-full flex-col gap-5 px-8 py-6">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-        <div>
+    <div className="flex h-full flex-col gap-3 overflow-hidden px-6 py-4">
+      <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
             <motion.span
-              className="h-2.5 w-2.5 rounded-full bg-loss"
+              className="h-2 w-2 rounded-full bg-loss"
               animate={{ opacity: [1, 0.3, 1] }}
               transition={{ duration: 1.2, repeat: Infinity }}
             />
-            <span className="ui-label text-loss">En directo</span>
+            <span className="ui-label text-[10px] text-loss">En directo</span>
           </div>
-          <div className="font-display text-2xl font-bold text-gold-gradient">Partida en curso</div>
-          <div className="font-ui text-xs text-muted">
-            {queueName(session?.gameData.queue.id)} · Grieta del Invocador
+          <div className="truncate font-display text-xl font-bold text-gold-gradient">
+            Partida en curso
+          </div>
+          <div className="truncate font-ui text-[11px] text-muted">
+            {session?.gameData.isCustomGame
+              ? 'Personalizada'
+              : queueName(session?.gameData.queue.id)}{' '}
+            ·{' '}
+            {live.gameData.mapName === 'Map12' ? 'Abismo de los Lamentos' : 'Grieta del Invocador'}
           </div>
         </div>
-        <div className="flex flex-col items-center gap-2">
-          <div className="flex items-center gap-8">
-            <div className="text-right">
-              <motion.div
-                key={score(ally)}
-                initial={{ scale: 1.5 }}
-                animate={{ scale: 1 }}
-                className="font-display text-5xl font-bold text-arc"
-              >
-                {score(ally)}
-              </motion.div>
-              <div className="font-ui text-[11px] text-muted">
-                🏰 {count('TurretKilled', ally)} · 🐉 {count('DragonKill', ally)} · 👁{' '}
-                {count('BaronKill', ally)}
-              </div>
-            </div>
-            <div className="glass flex flex-col items-center rounded-2xl px-6 py-2">
-              <span className="font-display text-3xl font-bold tabular-nums text-gold-hi">
+        <div className="flex flex-col items-center gap-1.5">
+          <div className="flex items-center gap-6">
+            {scoreBox('ORDER')}
+            <div className="glass flex flex-col items-center rounded-2xl px-5 py-1.5">
+              <span className="font-display text-2xl font-bold tabular-nums text-gold-hi">
                 {clock(live.gameData.gameTime)}
               </span>
-              <span className="ui-label text-[9px] text-muted">tiempo de juego</span>
+              <span className="ui-label text-[8px] text-muted">tiempo de juego</span>
             </div>
-            <div>
-              <motion.div
-                key={score(enemy)}
-                initial={{ scale: 1.5 }}
-                animate={{ scale: 1 }}
-                className="font-display text-5xl font-bold text-loss"
-              >
-                {score(enemy)}
-              </motion.div>
-              <div className="font-ui text-[11px] text-muted">
-                🏰 {count('TurretKilled', enemy)} · 🐉 {count('DragonKill', enemy)} · 👁{' '}
-                {count('BaronKill', enemy)}
-              </div>
-            </div>
+            {scoreBox('CHAOS')}
           </div>
-          {/* Oro de los equipos */}
           <div
-            className="flex w-[420px] items-center gap-3 font-ui text-xs"
+            className="flex w-[380px] items-center gap-2 font-ui text-xs"
             title="Oro en objetos de cada equipo"
           >
-            <span className="w-14 text-right font-bold tabular-nums text-arc">{k(allyGold)}</span>
-            <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-loss/50">
+            <span className={`w-12 text-right font-bold tabular-nums ${tone('ORDER')}`}>
+              {k(blueGold)}
+            </span>
+            <div
+              className={`relative h-1.5 flex-1 overflow-hidden rounded-full ${ally === 'CHAOS' ? 'bg-arc/70' : 'bg-loss/50'}`}
+            >
               <motion.div
-                className="absolute inset-y-0 left-0 rounded-full bg-arc"
-                animate={{ width: `${goldShare * 100}%` }}
+                className={`absolute inset-y-0 left-0 rounded-full ${ally === 'ORDER' ? 'bg-arc' : 'bg-loss/80'}`}
+                animate={{ width: `${blueShare * 100}%` }}
                 transition={{ duration: 0.8 }}
               />
               <span className="absolute inset-y-0 left-1/2 w-px bg-ink" />
             </div>
-            <span className="w-14 font-bold tabular-nums text-loss">{k(enemyGold)}</span>
+            <span className={`w-12 font-bold tabular-nums ${tone('CHAOS')}`}>{k(redGold)}</span>
           </div>
           <div className="font-ui text-[11px] text-muted">
             Diferencia de oro:{' '}
@@ -388,12 +389,14 @@ export function InGame(): React.JSX.Element {
             </span>
           </div>
         </div>
-        <div className="text-right font-ui text-sm">
+        <div className="flex justify-end gap-6 text-right font-ui text-sm">
           {localPlayer && (
             <>
-              <div className="text-muted">Tu oro</div>
-              <div className="font-display text-2xl font-bold text-gold-hi">
-                {Math.round(live.activePlayer.currentGold).toLocaleString('es-ES')}
+              <div>
+                <div className="text-muted">Tu oro</div>
+                <div className="font-display text-xl font-bold text-gold-hi">
+                  {Math.round(live.activePlayer.currentGold).toLocaleString('es-ES')}
+                </div>
               </div>
               <MyBounty value={bounties?.shutdown.get(localPlayer.summonerName) ?? 0} />
             </>
@@ -401,11 +404,14 @@ export function InGame(): React.JSX.Element {
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_320px_minmax(0,1fr)] gap-4">
-        {[ally, enemy].map((t, ti) => (
-          <div key={t} className={`flex min-w-0 flex-col gap-2 ${ti === 1 ? 'order-3' : ''}`}>
-            <div className={`ui-label ${ti === 0 ? 'text-arc' : 'text-right text-loss'}`}>
-              {ti === 0 ? 'Tu equipo' : 'Equipo enemigo'}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px_minmax(0,1fr)] gap-3">
+        {sides.map((t, ti) => (
+          <div
+            key={t}
+            className={`flex min-h-0 min-w-0 flex-col gap-1.5 ${ti === 1 ? 'order-3' : ''}`}
+          >
+            <div className={`ui-label shrink-0 ${tone(t)} ${ti === 1 ? 'text-right' : ''}`}>
+              {t === ally ? 'Tu equipo' : 'Equipo enemigo'}
             </div>
             {live.allPlayers
               .filter((p) => p.team === t)
@@ -414,7 +420,7 @@ export function InGame(): React.JSX.Element {
                   key={p.summonerName}
                   p={p}
                   champ={lookup(p)}
-                  side={ti === 0 ? 'ORDER' : 'CHAOS'}
+                  side={t}
                   local={p.riotIdGameName === localName}
                   index={i}
                   gold={gold.get(p) ?? 0}
@@ -424,15 +430,17 @@ export function InGame(): React.JSX.Element {
               ))}
           </div>
         ))}
-        <div className="order-2 flex min-h-0 flex-col gap-3 overflow-y-auto">
+        <div className="order-2 flex min-h-0 flex-col gap-3">
           {localChamp && localPlayer && (
             <BuildCard
               championId={localChamp.id}
               role={localPlayer.position}
-              owned={new Set(localPlayer.items.map((i) => i.itemID))}
+              inventory={[...localPlayer.items]
+                .sort((a, b) => a.slot - b.slot)
+                .map((i) => i.itemID)}
             />
           )}
-          <div className="glass relative flex min-h-[200px] flex-1 flex-col rounded-[18px] p-4">
+          <div className="glass relative flex min-h-0 flex-1 flex-col rounded-[18px] p-3">
             <div className="ui-label mb-2 text-muted">Sucesos</div>
             <ul
               ref={feedRef}

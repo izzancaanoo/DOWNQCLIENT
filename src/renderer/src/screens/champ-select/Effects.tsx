@@ -17,6 +17,107 @@ import { RoleIcon } from '@renderer/components/ui/RoleIcon'
 import { ROLE_LABEL, roleKey } from '@renderer/components/ui/constants'
 import { EASE } from '@renderer/components/fx/variants'
 
+/**
+ * Baneo: el campeón aparece en grande, un tajo rojo lo cruza y el retrato se parte en dos y
+ * cae en gris, con el sello «BANEADO».
+ */
+function BanBurst({ championId, name }: { championId: number; name: string }): React.JSX.Element {
+  const art = champSplash(championId)
+  const half = (top: boolean): React.JSX.Element => (
+    <motion.div
+      className="absolute inset-0 overflow-hidden rounded-3xl"
+      style={{
+        clipPath: top
+          ? 'polygon(0 0,100% 0,100% 38%,0 62%)'
+          : 'polygon(0 62%,100% 38%,100% 100%,0 100%)'
+      }}
+      initial={{ x: 0, y: 0, rotate: 0, filter: 'grayscale(0) brightness(1)' }}
+      animate={{
+        x: top ? [0, 0, -46] : [0, 0, 46],
+        y: top ? [0, 0, -30] : [0, 0, 60],
+        rotate: top ? [0, 0, -7] : [0, 0, 6],
+        filter: [
+          'grayscale(0) brightness(1)',
+          'grayscale(0.6) brightness(0.8)',
+          'grayscale(1) brightness(0.45)'
+        ],
+        opacity: [1, 1, 0]
+      }}
+      transition={{ duration: 1.7, times: [0, 0.35, 1], ease: 'easeIn' }}
+    >
+      <img src={art} alt="" className="h-full w-full object-cover object-[50%_22%]" />
+      <div className="absolute inset-0 bg-loss/25 mix-blend-multiply" />
+    </motion.div>
+  )
+  return (
+    <motion.div
+      className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center overflow-hidden"
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.4 } }}
+    >
+      {/* Viñeta roja */}
+      <motion.div
+        className="absolute inset-0"
+        style={{
+          background: 'radial-gradient(circle, rgb(255 93 108 / 0.35), rgb(7 10 18 / 0.85) 70%)'
+        }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0] }}
+        transition={{ duration: 1.9, times: [0, 0.1, 0.75, 1] }}
+      />
+      {/* Retrato que se parte */}
+      <motion.div
+        className="relative h-[46vh] w-[34vh] max-w-[340px]"
+        initial={{ scale: 1.5, opacity: 0, rotate: -4 }}
+        animate={{ scale: 1, opacity: 1, rotate: 0 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+      >
+        <div className="absolute -inset-1 rounded-[26px] bg-loss/60 blur-xl" />
+        {half(true)}
+        {half(false)}
+        {/* Tajo */}
+        <motion.span
+          className="absolute left-1/2 top-1/2 h-1.5 w-[160%] -translate-x-1/2 -translate-y-1/2 rotate-[-24deg] rounded-full bg-white shadow-[0_0_30px_8px_var(--color-loss)]"
+          initial={{ scaleX: 0, opacity: 1 }}
+          animate={{ scaleX: [0, 1, 1], opacity: [1, 1, 0] }}
+          transition={{ duration: 0.9, delay: 0.35, times: [0, 0.3, 1] }}
+        />
+        {/* Chispas */}
+        {Array.from({ length: 14 }, (_, i) => {
+          const angle = (i / 14) * Math.PI * 2
+          return (
+            <motion.span
+              key={i}
+              className="absolute left-1/2 top-1/2 h-1 w-1 rounded-full bg-loss shadow-[0_0_8px_var(--color-loss)]"
+              initial={{ x: 0, y: 0, opacity: 0 }}
+              animate={{
+                x: Math.cos(angle) * (120 + (i % 3) * 50),
+                y: Math.sin(angle) * (120 + (i % 3) * 50),
+                opacity: [0, 1, 0]
+              }}
+              transition={{ duration: 0.8, delay: 0.42 }}
+            />
+          )
+        })}
+      </motion.div>
+      {/* Sello */}
+      <motion.div
+        className="absolute bottom-[16vh] text-center"
+        initial={{ scale: 2.6, opacity: 0, rotate: -12 }}
+        animate={{ scale: [2.6, 1, 1], opacity: [0, 1, 0], rotate: -6 }}
+        transition={{ duration: 1.8, delay: 0.45, times: [0, 0.15, 1] }}
+      >
+        <div className="rounded-xl border-4 border-loss px-6 py-1 font-display text-5xl font-black tracking-[0.2em] text-loss shadow-[0_0_30px_rgb(255_93_108/0.6)]">
+          BANEADO
+        </div>
+        <div className="mt-2 font-display text-2xl font-bold tracking-[0.18em] text-fg/90">
+          {name.toUpperCase()}
+        </div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
 /** Explosión a pantalla completa al fijar (dorado) o banear (rojo). */
 export function LockBurst({
   kind,
@@ -26,8 +127,8 @@ export function LockBurst({
   championId: number
 }): React.JSX.Element {
   const name = useGameData((s) => s.championById.get(championId)?.name ?? '')
-  const lock = kind === 'lock'
-  const color = lock ? 'rgb(226 182 92' : 'rgb(255 93 108'
+  if (kind === 'ban') return <BanBurst championId={championId} name={name} />
+  const color = 'rgb(226 182 92'
   return (
     <motion.div
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center overflow-hidden"
@@ -41,16 +142,14 @@ export function LockBurst({
         animate={{ opacity: 0 }}
         transition={{ duration: 0.5 }}
       />
-      {lock && (
-        <motion.img
-          src={champSplash(championId)}
-          alt=""
-          className="absolute h-full w-full object-cover object-[50%_25%]"
-          initial={{ opacity: 0.85, scale: 1.25 }}
-          animate={{ opacity: 0, scale: 1 }}
-          transition={{ duration: 1.4, ease: EASE }}
-        />
-      )}
+      <motion.img
+        src={champSplash(championId)}
+        alt=""
+        className="absolute h-full w-full object-cover object-[50%_25%]"
+        initial={{ opacity: 0.85, scale: 1.25 }}
+        animate={{ opacity: 0, scale: 1 }}
+        transition={{ duration: 1.4, ease: EASE }}
+      />
       {[0, 1, 2].map((i) => (
         <motion.span
           key={i}
@@ -61,14 +160,6 @@ export function LockBurst({
           transition={{ duration: 1.1, delay: i * 0.12, ease: 'easeOut' }}
         />
       ))}
-      {!lock && (
-        <motion.span
-          className="absolute h-2 w-[140vw] rotate-[-20deg] bg-loss shadow-[0_0_40px_var(--color-loss)]"
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: [0, 1, 1], opacity: [1, 1, 0] }}
-          transition={{ duration: 0.9, times: [0, 0.3, 1] }}
-        />
-      )}
       <motion.div
         className="relative text-center"
         initial={{ scale: 2.4, opacity: 0, letterSpacing: '0.6em' }}
@@ -76,13 +167,13 @@ export function LockBurst({
         transition={{ duration: 1.6, times: [0, 0.15, 0.75, 1], ease: EASE }}
       >
         <div
-          className={`font-display text-7xl font-bold ${lock ? 'text-shimmer' : 'text-loss'}`}
+          className="font-display text-7xl font-bold text-shimmer"
           style={{ textShadow: `0 0 40px ${color} / 0.7)` }}
         >
           {name.toUpperCase()}
         </div>
         <div className="mt-2 font-ui text-sm font-bold uppercase tracking-[0.5em] text-fg/80">
-          {lock ? 'Fijado' : 'Baneado'}
+          Fijado
         </div>
       </motion.div>
     </motion.div>

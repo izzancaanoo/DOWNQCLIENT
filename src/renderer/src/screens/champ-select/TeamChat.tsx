@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isSystemChat } from '@shared/chat'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChampSelectSession, ChatMessage, Conversation } from '@shared/types'
 import { lcu, lcuGet, onLcuEvent } from '@renderer/lib/lcu'
@@ -63,7 +64,7 @@ export function TeamChat({ session }: { session: ChampSelectSession }): React.JS
       const msg = e.data
       setMessages((list) => (list.some((x) => x.id === msg.id) ? list : [...list, msg]))
       const mine = msg.fromId === useSocial.getState().me?.id
-      const system = msg.type === 'system' || /^(joined|left)_room$/i.test(msg.body)
+      const system = isSystemChat(msg)
       if (!mine && !system && !openRef.current) {
         sfx.message()
         setUnread((n) => n + 1)
@@ -87,9 +88,7 @@ export function TeamChat({ session }: { session: ChampSelectSession }): React.JS
   }, [messages.length, open])
 
   // Sin avisos del sistema («X se ha unido/ha salido del grupo»).
-  const visible = messages.filter(
-    (m) => m.type !== 'system' && !/^(joined|left)_room$/i.test(m.body)
-  )
+  const visible = messages.filter((m) => !isSystemChat(m))
 
   const author = (m: ChatMessage): { name: string; mine: boolean } => {
     const mine = m.fromId === me?.id || (!!me && m.fromSummonerId === me.summonerId)

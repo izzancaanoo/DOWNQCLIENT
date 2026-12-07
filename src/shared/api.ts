@@ -74,6 +74,8 @@ export interface DownqApi {
     /** Qué servicio seguir (null para desvincular). */
     link(source: MusicLink | null): void
     command(cmd: MediaCommand): void
+    /** Volumen de la app de música (0–1), en el mezclador de Windows. */
+    setVolume(level: number): void
     /** Abre la app o la web del servicio. */
     open(source: MusicLink): void
     state(): Promise<MediaState | null>

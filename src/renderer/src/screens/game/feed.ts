@@ -56,6 +56,7 @@ export function buildFeed(
       ? players.find(
           (p) =>
             p.riotIdGameName === name ||
+            p.riotIdGameName === name.split('#')[0] ||
             p.summonerName === name ||
             p.summonerName.split('#')[0] === name
         )
@@ -97,14 +98,20 @@ export function buildFeed(
       case 'MinionsSpawning':
         push(e, { icon: '⚑', text: 'Los súbditos han aparecido', side: null })
         break
-      case 'FirstBlood':
+      case 'FirstBlood': {
+        // La API pone el nombre en «Recipient»; si no viene, se busca el primer asesinato.
+        const name =
+          e.Recipient ??
+          e.KillerName ??
+          events.find((x) => x.EventName === 'ChampionKill' && find(x.KillerName))?.KillerName
         push(e, {
           icon: '🩸',
-          text: `¡Primera sangre para ${label(e.KillerName)}!`,
-          side,
+          text: `¡Primera sangre para ${label(name)}!`,
+          side: sideOf(name),
           big: true
         })
         break
+      }
       case 'ChampionKill': {
         const k = kills.get(e.EventID)
         push(e, {

@@ -177,6 +177,9 @@ function registerIpc(): void {
   ipcMain.on('media:command', (_e, cmd: unknown) => {
     if (cmd === 'toggle' || cmd === 'next' || cmd === 'prev') media.command(cmd)
   })
+  ipcMain.on('media:volume', (_e, level: unknown) => {
+    if (typeof level === 'number') media.setVolume(level)
+  })
   ipcMain.on('media:open', (_e, source: unknown) => {
     if (source === 'spotify' || source === 'ytmusic') media.open(source)
   })

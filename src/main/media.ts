@@ -26,12 +26,81 @@ $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Sto
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 if (-not $mgr) { [Console]::Out.WriteLine('{"error":"sin control multimedia"}'); exit 1 }
 
+# Volumen por aplicación (el mismo que el mezclador de volumen de Windows).
+$volumeOk = $false
+try {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DqMMDeviceEnumerator {}
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface DqIMMDeviceEnumerator { int NotImpl1(); [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out DqIMMDevice ppDevice); }
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface DqIMMDevice { [PreserveSig] int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface); }
+[Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface DqIAudioSessionManager2 { int NotImpl1(); int NotImpl2(); [PreserveSig] int GetSessionEnumerator(out DqIAudioSessionEnumerator SessionEnum); }
+[Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface DqIAudioSessionEnumerator { [PreserveSig] int GetCount(out int SessionCount); [PreserveSig] int GetSession(int SessionCount, out DqIAudioSessionControl2 Session); }
+[Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface DqIAudioSessionControl2 {
+  int N0(); int N1(); int N2(); int N3(); int N4(); int N5(); int N6(); int N7(); int N8();
+  int N9(); int N10(); [PreserveSig] int GetProcessId(out uint pRetVal);
+}
+[Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface DqISimpleAudioVolume { [PreserveSig] int SetMasterVolume(float fLevel, ref Guid EventContext); [PreserveSig] int GetMasterVolume(out float pfLevel); }
+public static class DqAppVolume {
+  static List<DqISimpleAudioVolume> Find(string csv) {
+    var names = new HashSet<string>(csv.ToLowerInvariant().Split(','));
+    var list = new List<DqISimpleAudioVolume>();
+    var en = (DqIMMDeviceEnumerator)(new DqMMDeviceEnumerator());
+    DqIMMDevice dev;
+    if (en.GetDefaultAudioEndpoint(0, 1, out dev) != 0) return list;
+    Guid iid = typeof(DqIAudioSessionManager2).GUID;
+    object o;
+    if (dev.Activate(ref iid, 23, IntPtr.Zero, out o) != 0) return list;
+    var mgr = (DqIAudioSessionManager2)o;
+    DqIAudioSessionEnumerator se;
+    if (mgr.GetSessionEnumerator(out se) != 0) return list;
+    int n; se.GetCount(out n);
+    for (int i = 0; i < n; i++) {
+      DqIAudioSessionControl2 ctl;
+      if (se.GetSession(i, out ctl) != 0 || ctl == null) continue;
+      uint pid; ctl.GetProcessId(out pid);
+      string name = "";
+      try { name = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); } catch {}
+      if (names.Contains(name)) list.Add((DqISimpleAudioVolume)ctl);
+    }
+    return list;
+  }
+  public static float Get(string csv) {
+    foreach (var v in Find(csv)) { float f; if (v.GetMasterVolume(out f) == 0) return f; }
+    return -1;
+  }
+  public static void Set(string csv, float level) {
+    Guid g = Guid.Empty;
+    foreach (var v in Find(csv)) v.SetMasterVolume(Math.Max(0f, Math.Min(1f, level)), ref g);
+  }
+}
+'@
+  $volumeOk = $true
+} catch { [Console]::Out.WriteLine('{"error":"sin control de volumen"}') }
+
+function Procs {
+  if ($source -eq 'spotify') { return 'spotify' }
+  return 'youtube music,youtube-music,ytmusic,chrome,msedge,firefox,opera,brave,vivaldi'
+}
+
 $source = ''
 # [Console]::In.ReadLineAsync() bloquea en Windows PowerShell: se lee la entrada con un StreamReader propio.
 $stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
 $pending = $stdin.ReadLineAsync()
 $last = ''
 $artKey = $null
+$artTries = 0
+$volume = $null
+$tick = 0
 
 function Pick {
   $all = @($mgr.GetSessions())
@@ -53,7 +122,14 @@ while ($true) {
     if ($null -eq $line) { exit 0 }
     $pending = $stdin.ReadLineAsync()
     $parts = $line.Trim().Split(' ')
-    if ($parts[0] -eq 'source') { $source = $parts[1]; $last = ''; $artKey = $null }
+    if ($parts[0] -eq 'source') { $source = $parts[1]; $last = ''; $artKey = $null; $artTries = 0; $volume = $null }
+    elseif ($parts[0] -eq 'volume') {
+      if ($volumeOk) {
+        $lvl = [double]::Parse($parts[1], [System.Globalization.CultureInfo]::InvariantCulture)
+        [DqAppVolume]::Set((Procs), [float]$lvl)
+        $volume = $lvl
+      }
+    }
     else {
       $s = Pick
       if ($s) {
@@ -72,8 +148,10 @@ while ($true) {
     $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
     $tl = $s.GetTimelineProperties()
     $key = "$($p.Title)|$($p.Artist)|$($p.AlbumTitle)"
-    if ($p -and $key -ne $artKey) {
-      $artKey = $key
+    if ($p -and $key -ne $artKey) { $artKey = $key; $artTries = 0; $artDone = $false }
+    # La carátula a veces tarda en estar lista: se reintenta unas veces por canción.
+    if ($p -and -not $artDone -and $artTries -lt 12) {
+      $artTries++
       $art = $null
       if ($p.Thumbnail) {
         $st = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
@@ -86,7 +164,10 @@ while ($true) {
           $net.Dispose(); $ms.Dispose()
         }
       }
-      [Console]::Out.WriteLine((@{ artwork = $art } | ConvertTo-Json -Compress))
+      if ($art -or $artTries -ge 12) {
+        $artDone = $true
+        [Console]::Out.WriteLine((@{ artwork = $art } | ConvertTo-Json -Compress))
+      }
     }
     $state = [ordered]@{
       active = $true
@@ -97,7 +178,13 @@ while ($true) {
       position = [double]$tl.Position.TotalSeconds
       duration = [double]($tl.EndTime - $tl.StartTime).TotalSeconds
       updatedAt = [double]$tl.LastUpdatedTime.ToUnixTimeMilliseconds()
+      volume = $volume
     }
+  }
+  # Volumen de la app cada ~2 s (por si lo cambias desde Windows o desde la propia app).
+  if ($volumeOk -and $source -and ($tick++ % 5 -eq 0)) {
+    $v = [DqAppVolume]::Get((Procs))
+    if ($v -ge 0) { $volume = [math]::Round([double]$v, 2) }
   }
   $json = $state | ConvertTo-Json -Compress
   if ($json -ne $last) { $last = $json; [Console]::Out.WriteLine($json) }
@@ -115,7 +202,8 @@ const EMPTY: MediaState = {
   artwork: null,
   position: 0,
   duration: 0,
-  updatedAt: 0
+  updatedAt: 0,
+  volume: null
 }
 
 export class MediaBridge extends EventEmitter {
@@ -159,6 +247,15 @@ export class MediaBridge extends EventEmitter {
     if (!this.source) return
     if (this.sim) return this.sim.command(cmd)
     this.write(cmd)
+  }
+
+  /** Volumen de la app de música (0–1), en el mezclador de Windows. */
+  setVolume(level: number): void {
+    if (!this.source || !Number.isFinite(level)) return
+    const v = Math.max(0, Math.min(1, level))
+    if (this.sim) return this.sim.setVolume(v)
+    this.write(`volume ${v.toFixed(2)}`)
+    if (this.state) this.emitState({ ...this.state, volume: v })
   }
 
   open(source: MusicLink): void {
@@ -277,6 +374,7 @@ class Simulated {
     { title: 'Last Hit', artist: 'Minion Wave', album: 'Farm Simulator', duration: 174 }
   ]
   private i = 0
+  private volume = 0.7
   private playing = true
   private position = 0
   private at = Date.now()
@@ -296,6 +394,11 @@ class Simulated {
       this.playing = !this.playing
       this.push()
     } else this.go(cmd === 'next' ? 1 : -1)
+  }
+
+  setVolume(v: number): void {
+    this.volume = v
+    this.push()
   }
 
   stop(): void {
@@ -319,9 +422,18 @@ class Simulated {
       ...this.songs[this.i],
       active: true,
       playing: this.playing,
-      artwork: null,
+      artwork: cover(this.songs[this.i].title, this.i),
       position: this.position,
-      updatedAt: this.at
+      updatedAt: this.at,
+      volume: this.volume
     })
   }
+}
+
+/** Carátula de ejemplo (SVG) para el reproductor simulado. */
+function cover(title: string, i: number): string {
+  const hues = [280, 200, 20]
+  const h = hues[i % hues.length]
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},70%,55%)"/><stop offset="1" stop-color="hsl(${h + 60},60%,18%)"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="84" cy="36" r="22" fill="hsla(${h + 30},90%,80%,0.35)"/><text x="10" y="108" font-family="sans-serif" font-size="13" font-weight="700" fill="white">${title}</text></svg>`
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
 }

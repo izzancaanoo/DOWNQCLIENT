@@ -36,8 +36,11 @@ export interface DraftParticipant {
 }
 
 export interface DraftStart {
-  /** ranked = clasificatoria/reclutamiento · tournament = draft de torneo · blind = a ciegas */
-  mode: 'ranked' | 'tournament' | 'blind'
+  /**
+   * ranked = clasificatoria/reclutamiento · tournament = draft de torneo · blind = a ciegas ·
+   * random = todo aleatorio (campeón asignado, con banquillo)
+   */
+  mode: 'ranked' | 'tournament' | 'blind' | 'random'
   queueId: number
   isCustom: boolean
   allies: DraftParticipant[]
@@ -153,6 +156,10 @@ export class ChampSelectModule {
       route('POST', `${S}/session/actions/:id/complete`, ({ params }) =>
         this.patch(Number(params[0]), { completed: true })
       ),
+      route('POST', `${S}/session/bench/swap/:id`, ({ params }) =>
+        this.benchSwap(Number(params[0]))
+      ),
+      route('POST', `${S}/session/my-selection/reroll`, () => this.reroll()),
       route('GET', `${S}/session/trades`, () => ok(this.tradeList())),
       route('POST', `${S}/session/trades/:id/request`, ({ params }) =>
         this.requestTrade(Number(params[0]))
@@ -211,6 +218,16 @@ export class ChampSelectModule {
     ].sort((a, b) => a.cellId - b.cellId)
     if (cfg.mode === 'blind') for (const c of this.cells) [c.spell1, c.spell2] = [4, 32]
 
+    this.bench = []
+    this.rerolls = cfg.mode === 'random' ? 2 : 0
+    if (cfg.mode === 'random') {
+      // Todo aleatorio: cada uno recibe un campeón al azar y hay un banquillo compartido.
+      for (const c of this.cells) {
+        c.championId = this.randomFree()
+        c.skinId = c.championId * 1000
+      }
+      for (let i = 0; i < 4; i++) this.bench.push(this.randomFree())
+    }
     this.buildActions(cfg.mode)
     this.revealed = cfg.mode !== 'ranked'
     this.trades.clear()
@@ -233,12 +250,45 @@ export class ChampSelectModule {
     )
     this.w.setPhase('ChampSelect')
     if (cfg.mode === 'ranked') this.enter('PLANNING', MS.planning)
+    else if (cfg.mode === 'random') this.startFinalization()
     else this.startGroup(0)
     this.emit('Create')
     this.loop = this.w.every(200, () => this.step())
   }
 
   private chatId = ''
+  private bench: number[] = []
+  private rerolls = 0
+
+  /** Campeón al azar que no tenga nadie ni esté en el banquillo. */
+  private randomFree(): number {
+    const used = new Set([...this.cells.map((c) => c.championId), ...this.bench])
+    const free = this.champList.filter((c) => c.id > 0 && !used.has(c.id))
+    return pick(free).id
+  }
+
+  private benchSwap(championId: number): Res {
+    const me = this.cells.find((c) => c.isLocal)
+    const i = this.bench.indexOf(championId)
+    if (!me || i < 0) return fail(400, 'Ese campeón no está en el banquillo')
+    this.bench[i] = me.championId
+    me.championId = championId
+    me.skinId = championId * 1000
+    this.emit()
+    return noContent()
+  }
+
+  private reroll(): Res {
+    const me = this.cells.find((c) => c.isLocal)
+    if (!me || this.rerolls <= 0) return fail(400, 'No te quedan cambios')
+    this.rerolls--
+    this.bench.push(me.championId)
+    if (this.bench.length > 10) this.bench.shift()
+    me.championId = this.randomFree()
+    me.skinId = me.championId * 1000
+    this.emit()
+    return noContent()
+  }
 
   stop(): void {
     if (this.chatId) this.w.social.closeGroupChat(this.chatId)
@@ -276,6 +326,9 @@ export class ChampSelectModule {
     } else if (mode === 'tournament') {
       TOURNAMENT.forEach(([type, c], i) => add(type, c, i))
       this.groupCount = TOURNAMENT.length
+    } else if (mode === 'random') {
+      // Todo aleatorio: sin turnos, el campeón ya viene asignado.
+      this.groupCount = 0
     } else {
       for (let c = 0; c < this.cells.length; c++) add('pick', c, 0)
       this.groupCount = 1
@@ -794,9 +847,10 @@ export class ChampSelectModule {
       )
     }
     const player = (c: Cell): ChampSelectPlayer => {
-      const locked = this.acts.some(
-        (a) => a.actorCellId === c.cellId && a.type === 'pick' && a.completed
-      )
+      // En «todo aleatorio» no hay turnos: el campeón asignado cuenta como fijado.
+      const locked =
+        this.cfg?.mode === 'random' ||
+        this.acts.some((a) => a.actorCellId === c.cellId && a.type === 'pick' && a.completed)
       const hover =
         this.acts.find((a) => a.actorCellId === c.cellId && a.type === 'pick' && a.isInProgress)
           ?.championId ?? 0
@@ -841,8 +895,9 @@ export class ChampSelectModule {
       trades: this.tradeList(),
       positionSwaps: this.swapList('position'),
       pickOrderSwaps: this.swapList('pickOrder'),
-      benchEnabled: false,
-      benchChampions: [],
+      benchEnabled: this.cfg?.mode === 'random',
+      benchChampions: this.bench.map((championId) => ({ championId, isPriority: false })),
+      rerollsRemaining: this.rerolls,
       timer: {
         phase: this.phase,
         totalTimeInPhase: this.phaseLength,

@@ -110,6 +110,21 @@ export function activeSide(s: ChampSelectSession): 'me' | 'ally' | 'enemy' | nul
   return active.some((a) => a.isAllyAction) ? 'ally' : 'enemy'
 }
 
+/**
+ * Quién va después del turno actual: los jugadores del siguiente grupo de acciones (pick o
+ * baneo) que aún no ha empezado.
+ */
+export function nextActors(s: ChampSelectSession): { cells: Set<number>; type: string | null } {
+  const groups = s.actions.filter((g) => g.some((a) => a.type === 'pick' || a.type === 'ban'))
+  const current = groups.findIndex((g) => g.some((a) => a.isInProgress))
+  const next = groups.slice(current + 1).find((g) => g.some((a) => !a.completed && !a.isInProgress))
+  if (current < 0 || !next) return { cells: new Set(), type: null }
+  return {
+    cells: new Set(next.filter((a) => !a.completed).map((a) => a.actorCellId)),
+    type: next[0]?.type ?? null
+  }
+}
+
 export function normalize(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
