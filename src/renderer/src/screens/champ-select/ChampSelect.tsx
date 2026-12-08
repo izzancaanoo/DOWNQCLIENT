@@ -13,6 +13,7 @@ import {
 import { sfx } from '@renderer/lib/sfx'
 import { queueName } from '@renderer/lib/queues'
 import { useChampSelect } from '@renderer/stores/champSelect'
+import { useCustomRoles } from '@renderer/stores/customRoles'
 import { useGameData } from '@renderer/stores/gameData'
 import { useRemote } from '@renderer/stores/remote'
 import { useGame } from '@renderer/stores/game'
@@ -28,6 +29,7 @@ import { SpellPicker } from './SpellPicker'
 import { RuneBar } from './RuneBar'
 import { SkinCarousel } from './SkinCarousel'
 import { LockBurst, SwapPrompt } from './Effects'
+import { prefetchChampModel } from '@renderer/lib/champModel'
 import { BuildButton } from './BuildPanel'
 import { TeamChat } from './TeamChat'
 import { Bench } from './Bench'
@@ -94,12 +96,17 @@ export function ChampSelect(): React.JSX.Element {
   const showSkins = locked && !!me && action?.type !== 'ban'
 
   // Efectos al fijar o banear (solo en el momento del cambio).
-  const burstKey = `${lockedChamp}:${bannedChamp}`
+  // Incluye tu casilla: al cambiar de posición o de turno con un aliado cambian tus acciones,
+  // y eso no es un pick ni un baneo nuevo.
+  const cell = session?.localPlayerCellId ?? -1
+  const burstKey = `${lockedChamp}:${bannedChamp}:${cell}`
   const [lastBurstKey, setLastBurstKey] = useState(burstKey)
   if (burstKey !== lastBurstKey) {
-    const [prevLock, prevBan] = lastBurstKey.split(':').map(Number)
+    const [prevLock, prevBan, prevCell] = lastBurstKey.split(':').map(Number)
     setLastBurstKey(burstKey)
-    if (lockedChamp && lockedChamp !== prevLock) {
+    if (cell !== prevCell) {
+      /* intercambio: sin efectos */
+    } else if (lockedChamp && lockedChamp !== prevLock) {
       if (optimistic === `lock:${lockedChamp}`) setOptimistic(null)
       else setBurst({ kind: 'lock', championId: lockedChamp, key: burstKey })
     } else if (bannedChamp && bannedChamp !== prevBan) {
@@ -111,9 +118,18 @@ export function ChampSelect(): React.JSX.Element {
     if (!burst) return
     if (burst.kind === 'lock') sfx.lockIn()
     else sfx.ban()
-    const t = setTimeout(() => setBurst(null), burst.kind === 'ban' ? 2200 : 1700)
+    // El baneo avisa al terminar (dura más con el modelo 3D); esto es solo por si acaso.
+    const t = setTimeout(() => setBurst(null), burst.kind === 'ban' ? 6500 : 1700)
     return () => clearTimeout(t)
   }, [burst])
+
+  const endBurst = useCallback(() => setBurst(null), [])
+
+  // Al marcar campeón para banear se descarga su modelo 3D, para que esté listo al pulsar.
+  const banAlias = useGameData((st) =>
+    action?.type === 'ban' && selected > 0 ? (st.championById.get(selected)?.alias ?? '') : ''
+  )
+  useEffect(() => prefetchChampModel(banAlias), [banAlias])
 
   // Sonido suave cada vez que alguien fija o banea.
   const [lastCount, setLastCount] = useState(completedCount)
@@ -122,18 +138,46 @@ export function ChampSelect(): React.JSX.Element {
     if (completedCount > lastCount) queueMicrotask(() => sfx.select())
   }
 
+  // Preselección: tu pick aún no ha llegado pero ya puedes marcar campeón. Se manda al cliente
+  // como intención (tus aliados lo ven) y al empezar tu turno se previsualiza solo.
+  const futurePick =
+    !action && !!session && !locked
+      ? flatActions(session).some(
+          (a) => a.actorCellId === session.localPlayerCellId && a.type === 'pick' && !a.completed
+        )
+      : false
+  const [preselected, setPreselected] = useState(0)
   const canHover = action !== null
   const onSelect = useCallback(
     (id: number) => {
       sfx.select()
       setSelected(id)
-      if (canHover && id !== NO_BAN) void api.champSelect.hover(id).catch(toastError)
+      if (id === NO_BAN) return
+      if (canHover) void api.champSelect.hover(id).catch(toastError)
+      else if (futurePick) {
+        setPreselected(id)
+        // Si el cliente no deja declararlo todavía, se queda guardado aquí igualmente.
+        void api.champSelect.hover(id).catch(() => {})
+      }
     },
-    [canHover]
+    [canHover, futurePick]
   )
+  // Al llegar tu turno de pick, se previsualiza el preseleccionado si sigue libre.
+  const pickTurnId = action?.type === 'pick' && action.isInProgress ? action.id : 0
+  const [preApplied, setPreApplied] = useState(0)
+  const applyPre = !!pickTurnId && !!preselected && !action?.championId
+  if (pickTurnId && preselected && preApplied !== pickTurnId) {
+    setPreApplied(pickTurnId)
+    if (applyPre) setSelected(preselected)
+  }
+  useEffect(() => {
+    if (applyPre) void api.champSelect.hover(preselected).catch(() => {})
+  }, [applyPre, preselected])
 
   // Importación automática de la build más popular al fijar campeón.
-  const role = me?.assignedPosition ?? ''
+  // En personalizadas el cliente no asigna posición: se usa el rol elegido en la sala.
+  const customRole = useCustomRoles((st) => (me ? st.roles[me.summonerId] : undefined))
+  const role = me?.assignedPosition || customRole || ''
   const gameId = session?.gameId ?? 0
   useEffect(() => {
     const key = `${gameId}:${lockedChamp}`
@@ -231,7 +275,9 @@ export function ChampSelect(): React.JSX.Element {
   const lockLabel = !action
     ? locked
       ? 'Campeón fijado'
-      : 'Esperando turno'
+      : futurePick && preselected
+        ? 'Preseleccionado'
+        : 'Esperando turno'
     : phase === 'PLANNING'
       ? 'Declarado'
       : isBan
@@ -335,7 +381,7 @@ export function ChampSelect(): React.JSX.Element {
       </div>
 
       <motion.div
-        className="relative flex h-[70px] shrink-0 items-center gap-6 border-t border-line-soft bg-ink/75 px-6 backdrop-blur"
+        className="relative flex h-[70px] shrink-0 items-center gap-6 border-t border-line-soft bg-ink/90 px-6"
         initial={{ y: 70 }}
         animate={{ y: 0 }}
         transition={{ delay: 0.3, duration: 0.5 }}
@@ -365,7 +411,14 @@ export function ChampSelect(): React.JSX.Element {
       </motion.div>
 
       <AnimatePresence>
-        {burst && <LockBurst key={burst.key} kind={burst.kind} championId={burst.championId} />}
+        {burst && (
+          <LockBurst
+            key={burst.key}
+            kind={burst.kind}
+            championId={burst.championId}
+            onDone={endBurst}
+          />
+        )}
       </AnimatePresence>
       <AnimatePresence>
         {incomingSwap(session) && <SwapPrompt key="swap" session={session} />}

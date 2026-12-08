@@ -88,8 +88,9 @@
   }
   .panel {
     @apply rounded-dq border border-line;
-    background: linear-gradient(180deg, rgb(19 28 48 / 0.72), rgb(12 18 32 / 0.72));
-    backdrop-filter: blur(10px);
+    /* Sin backdrop-filter: con el fondo animado detrás, el desenfoque se recalculaba en cada
+       fotograma para cada panel. Más opaco para que se vea igual. */
+    background: linear-gradient(180deg, rgb(19 28 48 / 0.86), rgb(12 18 32 / 0.88));
   }
   .drag {
     -webkit-app-region: drag;
@@ -100,11 +101,6 @@
 }
 
 /* Rayos dorados del fondo */
-@keyframes dq-rays {
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-}
 .dq-rays {
   position: absolute;
   left: 50%;
@@ -118,7 +114,8 @@
     transparent 3deg 15deg
   );
   mask-image: radial-gradient(circle at center, black 0%, transparent 42%);
-  animation: dq-rays 240s linear infinite;
+  /* Fijos: girando, una capa de 220vmax obligaba a recomponer toda la pantalla cada fotograma
+     (y a redesenfocar todo lo que tiene encima) para un giro que apenas se notaba. */
 }
 .dq-grid {
   position: absolute;
@@ -130,11 +127,6 @@
   mask-image: radial-gradient(ellipse at 50% 30%, black 10%, transparent 75%);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .dq-rays {
-    animation: none;
-  }
-}
 
 /* ───────────────────────── Efectos ───────────────────────── */
 
@@ -250,8 +242,9 @@
 }
 .dq-aurora {
   position: absolute;
+  /* Halo suave con un degradado (antes era un círculo con filter: blur(90px), que la GPU
+     tenía que volver a desenfocar en cada fotograma de la animación). */
   border-radius: 9999px;
-  filter: blur(90px);
   opacity: 0.55;
   will-change: transform;
 }
@@ -298,8 +291,8 @@
   }
 
   .glass {
-    background: linear-gradient(180deg, rgb(19 28 48 / 0.62), rgb(10 15 27 / 0.72));
-    backdrop-filter: blur(14px) saturate(1.2);
+    /* Sin backdrop-filter (ver .panel): mismo aspecto con un fondo algo más opaco. */
+    background: linear-gradient(180deg, rgb(19 28 48 / 0.8), rgb(10 15 27 / 0.86));
     border: 1px solid var(--color-line);
   }
 }

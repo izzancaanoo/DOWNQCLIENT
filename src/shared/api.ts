@@ -81,6 +81,13 @@ export interface DownqApi {
     state(): Promise<MediaState | null>
     onState(cb: (s: MediaState | null) => void): () => void
   }
+  /** Modelos 3D de los campeones (animación de baneo), guardados en disco. */
+  models: {
+    /** El modelo .glb del campeón por su alias («Ahri»), o null si no se puede conseguir. */
+    get(alias: string): Promise<Uint8Array | null>
+    /** Lo descarga en segundo plano para tenerlo listo. */
+    prefetch(alias: string): void
+  }
   update: {
     status(): Promise<UpdateStatus>
     /** Cierra la app, instala la actualización descargada y la vuelve a abrir. */

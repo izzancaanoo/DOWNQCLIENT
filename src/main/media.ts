@@ -23,6 +23,7 @@ function Await($op, [Type]$type) {
 }
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 if (-not $mgr) { [Console]::Out.WriteLine('{"error":"sin control multimedia"}'); exit 1 }
 
@@ -149,23 +150,41 @@ while ($true) {
     $tl = $s.GetTimelineProperties()
     $key = "$($p.Title)|$($p.Artist)|$($p.AlbumTitle)"
     if ($p -and $key -ne $artKey) { $artKey = $key; $artTries = 0; $artDone = $false }
-    # La carátula a veces tarda en estar lista: se reintenta unas veces por canción.
-    if ($p -and -not $artDone -and $artTries -lt 12) {
+    # La carátula a veces tarda en estar lista: se reintenta durante unos 15 s por canción.
+    if ($p -and -not $artDone -and $artTries -lt 12 -and ($tick % 3 -eq 0)) {
       $artTries++
       $art = $null
-      if ($p.Thumbnail) {
+      $why = ''
+      if (-not $p.Thumbnail) { $why = 'la app no da carátula' }
+      else {
         $st = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-        if ($st) {
+        if (-not $st) { $why = 'no se pudo abrir la carátula' }
+        else {
           $type = if ($st.ContentType) { $st.ContentType } else { 'image/jpeg' }
-          $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st)
-          $ms = New-Object System.IO.MemoryStream
-          $net.CopyTo($ms)
-          $art = "data:$type;base64," + [Convert]::ToBase64String($ms.ToArray())
-          $net.Dispose(); $ms.Dispose()
+          # Forma 1: como flujo de .NET
+          try {
+            $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st)
+            $ms = New-Object System.IO.MemoryStream
+            $net.CopyTo($ms)
+            if ($ms.Length -gt 0) { $art = "data:$type;base64," + [Convert]::ToBase64String($ms.ToArray()) }
+            $ms.Dispose()
+          } catch { $why = "flujo: $($_.Exception.Message)" }
+          # Forma 2: con DataReader de Windows (si la primera falla)
+          if (-not $art) {
+            try {
+              $size = [uint32]$st.Size
+              $dr = New-Object Windows.Storage.Streams.DataReader($st.GetInputStreamAt(0))
+              $null = Await ($dr.LoadAsync($size)) ([uint32])
+              $bytes = New-Object byte[] $size
+              $dr.ReadBytes($bytes)
+              if ($size -gt 0) { $art = "data:$type;base64," + [Convert]::ToBase64String($bytes) }
+            } catch { $why = "$why · lector: $($_.Exception.Message)" }
+          }
         }
       }
       if ($art -or $artTries -ge 12) {
         $artDone = $true
+        if (-not $art) { [Console]::Out.WriteLine((@{ artError = $why } | ConvertTo-Json -Compress)) }
         [Console]::Out.WriteLine((@{ artwork = $art } | ConvertTo-Json -Compress))
       }
     }
@@ -182,7 +201,8 @@ while ($true) {
     }
   }
   # Volumen de la app cada ~2 s (por si lo cambias desde Windows o desde la propia app).
-  if ($volumeOk -and $source -and ($tick++ % 5 -eq 0)) {
+  $tick++
+  if ($volumeOk -and $source -and ($tick % 5 -eq 0)) {
     $v = [DqAppVolume]::Get((Procs))
     if ($v -ge 0) { $volume = [math]::Round([double]$v, 2) }
   }
@@ -345,6 +365,10 @@ export class MediaBridge extends EventEmitter {
     }
     if (typeof d['error'] === 'string') {
       log('música', d['error'])
+      return
+    }
+    if (typeof d['artError'] === 'string') {
+      log('música', `sin carátula: ${d['artError'] || 'motivo desconocido'}`)
       return
     }
     if ('artwork' in d) {

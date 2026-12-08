@@ -10,14 +10,21 @@ import { log } from './log'
 
 const SESSION_URI = '/lol-champ-select/v1/session'
 
-/** Acción del jugador local que se puede ejecutar ahora mismo (o declarar en planificación). */
-export function findMyAction(session: ChampSelectSession): ChampSelectAction | null {
+/**
+ * Acción del jugador local que se puede ejecutar ahora mismo (o declarar en planificación).
+ * Con `future`, también tu pick aunque aún no sea tu turno (para preseleccionar).
+ */
+export function findMyAction(
+  session: ChampSelectSession,
+  future = false
+): ChampSelectAction | null {
   const mine = session.actions
     .flat()
     .filter((a) => a.actorCellId === session.localPlayerCellId && !a.completed)
   const active = mine.find((a) => a.isInProgress)
   if (active) return active
-  if (session.timer.phase === 'PLANNING') return mine.find((a) => a.type === 'pick') ?? null
+  if (session.timer.phase === 'PLANNING' || future)
+    return mine.find((a) => a.type === 'pick') ?? null
   return null
 }
 
@@ -49,10 +56,11 @@ export class ChampSelectService extends EventEmitter {
   async act(intent: ChampSelectIntent, championId: number): Promise<void> {
     // Con la sesión que ya tenemos (llega por eventos) para no perder tiempo; si no cuadra, se
     // pide de nuevo por si se perdió algún evento.
-    if (!this.session || !findMyAction(this.session)) await this.refresh().catch(() => {})
+    const future = intent !== 'lock'
+    if (!this.session || !findMyAction(this.session, future)) await this.refresh().catch(() => {})
     const session = this.session
     if (!session) throw new Error('No estás en selección de campeones')
-    const action = findMyAction(session)
+    const action = findMyAction(session, future)
     if (!action) throw new Error('No es tu turno')
     if (intent === 'lock' && !action.isInProgress) throw new Error('Todavía no puedes fijar')
 

@@ -1,0 +1,37 @@
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+
+/** Momento (s) en que el campeón recibe el baneo y empieza a caer. */
+export const BAN_HIT = 1.5
+/** Duración total de la animación de baneo en 3D (s). */
+export const BAN_3D_DURATION = 4.2
+
+/** Lee el modelo .glb (bytes) y lo devuelve listo para la escena. */
+function parseModel(data: Uint8Array): Promise<GLTF> {
+  const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+  return new Promise((resolve, reject) =>
+    new GLTFLoader().parse(buffer as ArrayBuffer, '', resolve, reject)
+  )
+}
+
+/**
+ * El modelo 3D del campeón, o null si no llega a tiempo (sin red, primera vez con un
+ * campeón grande…): entonces se usa la animación plana.
+ */
+export async function loadChampModel(alias: string, timeoutMs: number): Promise<GLTF | null> {
+  const api = window.downq?.models
+  if (!api || !alias) return null
+  const timeout = new Promise<null>((r) => setTimeout(() => r(null), timeoutMs))
+  const work = api
+    .get(alias)
+    .then((data) => (data ? parseModel(data) : null))
+    .catch((err: unknown) => {
+      window.downq?.win.log('modelos', 'no se pudo cargar', alias, String(err))
+      return null
+    })
+  return Promise.race([work, timeout])
+}
+
+/** Descarga el modelo en segundo plano (al marcar un campeón para banear). */
+export function prefetchChampModel(alias: string): void {
+  if (alias) window.downq?.models?.prefetch(alias)
+}

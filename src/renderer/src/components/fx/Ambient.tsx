@@ -74,7 +74,7 @@ export function Ambient({
           height: '55vw',
           left: '-10vw',
           top: '-25vw',
-          background: a,
+          background: `radial-gradient(closest-side, ${a} 40%, transparent 100%)`,
           animation: 'dq-aurora-a 22s ease-in-out infinite'
         }}
       />
@@ -85,7 +85,7 @@ export function Ambient({
           height: '45vw',
           right: '-12vw',
           bottom: '-20vw',
-          background: b,
+          background: `radial-gradient(closest-side, ${b} 40%, transparent 100%)`,
           animation: 'dq-aurora-b 26s ease-in-out infinite'
         }}
       />

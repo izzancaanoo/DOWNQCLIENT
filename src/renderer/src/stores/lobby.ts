@@ -9,6 +9,7 @@ import type {
 } from '@shared/types'
 import { lcu, lcuGet, onLcuEvent } from '@renderer/lib/lcu'
 import { toastError } from './toast'
+import { useCustomRoles } from './customRoles'
 
 interface LobbyStore {
   lobby: Lobby | null
@@ -35,6 +36,8 @@ interface LobbyStore {
 }
 
 let initialised = false
+/** última sala vista (para no arrastrar roles de una personalizada a otra) */
+let lastPartyId = ''
 const run = (p: Promise<unknown>): Promise<void> => p.then(() => undefined).catch(toastError)
 
 export const useLobby = create<LobbyStore>((set, get) => ({
@@ -49,7 +52,12 @@ export const useLobby = create<LobbyStore>((set, get) => ({
     initialised = true
     onLcuEvent<Lobby>('/lol-lobby/v2/lobby', (e) => {
       if (e.uri !== '/lol-lobby/v2/lobby') return
-      set({ lobby: e.eventType === 'Delete' ? null : e.data })
+      const next = e.eventType === 'Delete' ? null : e.data
+      // Los roles de personalizada solo valen para su sala (siguen durante la selección).
+      if (next && (!next.gameConfig.isCustom || next.partyId !== lastPartyId))
+        useCustomRoles.getState().clear()
+      if (next) lastPartyId = next.partyId
+      set({ lobby: next })
     })
     onLcuEvent<MatchmakingSearch>('/lol-matchmaking/v1/search', (e) => {
       if (e.uri !== '/lol-matchmaking/v1/search') return

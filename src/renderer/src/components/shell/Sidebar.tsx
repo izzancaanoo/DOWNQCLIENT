@@ -44,7 +44,7 @@ export function Sidebar(): React.JSX.Element {
 
   const ddqActive = route === 'ddq'
   return (
-    <nav className="relative z-10 flex w-[92px] shrink-0 flex-col items-center gap-1 border-r border-line-soft bg-ink/55 py-4 backdrop-blur-md">
+    <nav className="relative z-10 flex w-[92px] shrink-0 flex-col items-center gap-1 border-r border-line-soft bg-ink/80 py-4">
       {/* Pestaña del torneo, destacada */}
       <motion.button
         onClick={() => {

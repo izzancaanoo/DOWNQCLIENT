@@ -72,7 +72,7 @@ export function QueuePicker(): React.JSX.Element {
                   <div className="absolute inset-0 bg-[linear-gradient(0deg,#070a12_8%,rgb(7_10_18/0.55)_50%,rgb(7_10_18/0.15))]" />
                   <div className="absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 bg-[radial-gradient(circle_at_50%_100%,rgb(226_182_92/0.35),transparent_60%)]" />
                   {q.tag && (
-                    <span className="absolute left-4 top-4 rounded-full border border-gold/60 bg-ink/70 px-2.5 py-1 font-ui text-[10px] font-bold uppercase tracking-[0.2em] text-gold-hi backdrop-blur">
+                    <span className="absolute left-4 top-4 rounded-full border border-gold/60 bg-ink/70 px-2.5 py-1 font-ui text-[10px] font-bold uppercase tracking-[0.2em] text-gold-hi">
                       ★ {q.tag}
                     </span>
                   )}

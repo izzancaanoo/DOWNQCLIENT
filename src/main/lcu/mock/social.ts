@@ -88,6 +88,8 @@ export class SocialModule {
   private conversations = new Map<string, ChatMessage[]>()
   /** chats de grupo (selección de campeones): id → aliados */
   private groupChats = new Map<string, { summonerId: number; puuid: string; name: string }[]>()
+  /** tipo de cada chat de grupo («championSelect», «customGame»…) */
+  private groupTypes = new Map<string, string>()
   private me: ChatMe
 
   constructor(private readonly w: World) {
@@ -255,10 +257,15 @@ export class SocialModule {
   }
 
   /** Abre el chat de equipo de la selección; los aliados escriben de vez en cuando. */
-  openGroupChat(id: string, team: { summonerId: number; puuid: string; name: string }[]): void {
+  openGroupChat(
+    id: string,
+    team: { summonerId: number; puuid: string; name: string }[],
+    type = 'championSelect'
+  ): void {
     this.groupChats.set(id, team)
+    this.groupTypes.set(id, type)
     this.conversations.set(id, [])
-    this.w.emit(`/lol-chat/v1/conversations/${id}`, { id, type: 'championSelect' }, 'Create')
+    this.w.emit(`/lol-chat/v1/conversations/${id}`, { id, type }, 'Create')
     const talk = (n: number): void => {
       if (!n || !team.length) return
       this.w.later(rand(5000, 14000), () => {
@@ -279,7 +286,19 @@ export class SocialModule {
     talk(randInt(2, 4))
   }
 
+  /** Actualiza quién está en un chat de grupo (gente que entra o sale de la sala). */
+  setGroupMembers(id: string, team: { summonerId: number; puuid: string; name: string }[]): void {
+    if (this.groupChats.has(id)) this.groupChats.set(id, team)
+  }
+
+  /** Un mensaje de otro jugador en un chat de grupo. */
+  sayInGroup(id: string, from: { summonerId: number; puuid: string }, body: string): void {
+    if (!this.groupChats.has(id)) return
+    this.add(id, `${from.puuid}@eu1.pvp.net`, body, false, Date.now(), 'groupchat', from.summonerId)
+  }
+
   closeGroupChat(id: string): void {
+    this.groupTypes.delete(id)
     if (!this.groupChats.delete(id)) return
     this.conversations.delete(id)
     this.w.emit(`/lol-chat/v1/conversations/${id}`, null, 'Delete')
@@ -457,7 +476,7 @@ export class SocialModule {
   private conversationList(): Conversation[] {
     return [...this.conversations.entries()].map(([id, msgs]) => ({
       id,
-      type: this.groupChats.has(id) ? 'championSelect' : 'chat',
+      type: this.groupTypes.get(id) ?? 'chat',
       unreadMessageCount: 0,
       lastMessage: msgs[msgs.length - 1] ?? null
     }))

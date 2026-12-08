@@ -1,39 +1,78 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { MemberName } from '@renderer/components/ui/MemberName'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { LobbyMember } from '@shared/types'
 import { describeCustom } from '@shared/customGame'
+import { CUSTOM_ROLES, type CustomRole } from '@shared/lobbyRoles'
 import { champSplash, lcu } from '@renderer/lib/lcu'
+import { useLobbyChat } from '@renderer/lib/lobbyChat'
 import { useLobby } from '@renderer/stores/lobby'
 import { useLcu } from '@renderer/stores/lcu'
 import { useGameData } from '@renderer/stores/gameData'
+import { useCustomRoles } from '@renderer/stores/customRoles'
 import { useBackdrop } from '@renderer/stores/ui'
 import { toastError } from '@renderer/stores/toast'
 import { Button } from '@renderer/components/ui/Button'
 import { Avatar } from '@renderer/components/ui/Avatar'
 import { ChampIcon } from '@renderer/components/ui/GameIcons'
+import { RoleIcon } from '@renderer/components/ui/RoleIcon'
+import { ROLE_LABEL } from '@renderer/components/ui/constants'
 import { EASE } from '@renderer/components/fx/variants'
 import { InvitePanel } from './InvitePanel'
+import { LobbyChatPanel } from './LobbyChatPanel'
+
+/** Selector de rol del jugador local (las personalizadas no tienen uno propio). */
+function RolePicker({
+  value,
+  onPick,
+  mirrored
+}: {
+  value?: CustomRole
+  onPick: (r: CustomRole) => void
+  mirrored: boolean
+}): React.JSX.Element {
+  return (
+    <div className={`flex gap-1 ${mirrored ? 'flex-row-reverse' : ''}`}>
+      {CUSTOM_ROLES.map((r) => (
+        <button
+          key={r}
+          title={ROLE_LABEL[r]}
+          onClick={() => onPick(r)}
+          className={`flex h-6 w-6 items-center justify-center rounded-md border transition-colors ${
+            value === r
+              ? 'border-gold bg-gold/20 text-gold-hi'
+              : 'border-line-soft text-muted hover:border-gold/60 hover:text-gold-hi'
+          }`}
+        >
+          <RoleIcon role={r} className="h-4 w-4" />
+        </button>
+      ))}
+    </div>
+  )
+}
 
 function Slot({
   m,
   index,
   side,
-  isLocal
+  isLocal,
+  role,
+  onRole
 }: {
   m?: LobbyMember
   index: number
   side: 100 | 200
   isLocal: boolean
+  role?: CustomRole
+  onRole: (r: CustomRole) => void
 }): React.JSX.Element {
-  const accent = side === 100 ? 'arc' : 'loss'
   return (
     <motion.div
       layout
       initial={{ opacity: 0, x: side === 100 ? -30 : 30 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: index * 0.06, duration: 0.5, ease: EASE }}
-      className={`flex h-[68px] items-center gap-3 rounded-xl border px-3 ${
+      className={`flex min-h-11 max-h-[68px] flex-1 items-center gap-3 rounded-xl border px-3 ${
         m
           ? isLocal
             ? 'border-gold/60 bg-gold/[0.08]'
@@ -44,9 +83,9 @@ function Slot({
       {m ? (
         <>
           {m.isBot && m.botChampionId ? (
-            <ChampIcon id={m.botChampionId} className="h-11 w-11" round />
+            <ChampIcon id={m.botChampionId} className="h-10 w-10" round />
           ) : (
-            <Avatar icon={m.summonerIconId} size={44} />
+            <Avatar icon={m.summonerIconId} size={40} />
           )}
           <div className="min-w-0 flex-1">
             <div
@@ -55,10 +94,29 @@ function Slot({
               {m.isLeader && <span className="text-gold">♛ </span>}
               <MemberName m={m} />
             </div>
-            <div className={`font-ui text-[10px] uppercase tracking-wider text-${accent}`}>
-              {m.isBot ? 'Bot' : `Nivel ${m.summonerLevel}`}
-            </div>
+            {isLocal ? (
+              <div className="mt-0.5">
+                <RolePicker value={role} onPick={onRole} mirrored={side === 200} />
+              </div>
+            ) : (
+              <div
+                className={`font-ui text-[10px] uppercase tracking-wider ${side === 100 ? 'text-arc' : 'text-loss'}`}
+              >
+                {m.isBot ? 'Bot' : `Nivel ${m.summonerLevel}`}
+              </div>
+            )}
           </div>
+          {!isLocal && role && (
+            <span
+              title={ROLE_LABEL[role]}
+              className="flex flex-col items-center gap-0.5 text-gold-hi"
+            >
+              <RoleIcon role={role} className="h-6 w-6" />
+              <span className="font-ui text-[9px] uppercase tracking-wider">
+                {ROLE_LABEL[role]}
+              </span>
+            </span>
+          )}
         </>
       ) : (
         <span className="w-full text-center font-ui text-xs uppercase tracking-[0.2em] text-muted/60">
@@ -75,7 +133,10 @@ function Team({
   me,
   leader,
   onAddBot,
-  size
+  size,
+  roles,
+  onRole,
+  onJoin
 }: {
   side: 100 | 200
   members: LobbyMember[]
@@ -84,22 +145,34 @@ function Team({
   onAddBot: (side: number) => void
   /** jugadores por equipo */
   size: number
+  roles: Record<number, CustomRole>
+  onRole: (r: CustomRole) => void
+  /** unirte a este equipo (si no estás en él y hay sitio) */
+  onJoin?: () => void
 }): React.JSX.Element {
+  const full = members.length >= size
   return (
-    <div className="glass flex flex-1 flex-col gap-2 rounded-[18px] p-4">
+    <div className="glass flex min-h-0 flex-1 flex-col gap-1 rounded-[18px] px-4 py-3">
       <div
-        className={`mb-1 flex items-center justify-between ${side === 200 ? 'flex-row-reverse' : ''}`}
+        className={`mb-1 flex items-center justify-between gap-2 ${side === 200 ? 'flex-row-reverse' : ''}`}
       >
         <span
           className={`font-display text-xl font-bold ${side === 100 ? 'text-arc' : 'text-loss'}`}
         >
           {side === 100 ? 'Equipo azul' : 'Equipo rojo'}
         </span>
-        {leader && members.length < size && (
-          <Button size="sm" variant="ghost" onClick={() => onAddBot(side)}>
-            + Bot
-          </Button>
-        )}
+        <div className={`flex gap-2 ${side === 200 ? 'flex-row-reverse' : ''}`}>
+          {onJoin && !full && (
+            <Button size="sm" variant="arc" onClick={onJoin}>
+              Unirse
+            </Button>
+          )}
+          {leader && !full && (
+            <Button size="sm" variant="ghost" onClick={() => onAddBot(side)}>
+              + Bot
+            </Button>
+          )}
+        </div>
       </div>
       {Array.from({ length: Math.max(size, members.length) }, (_, i) => (
         <Slot
@@ -108,10 +181,28 @@ function Team({
           index={i}
           side={side}
           isLocal={members[i]?.summonerId === me}
+          role={members[i] ? roles[members[i].summonerId] : undefined}
+          onRole={onRole}
         />
       ))}
     </div>
   )
+}
+
+type LobbyTeam = 'one' | 'two' | 'spectator'
+
+/**
+ * Cambia de equipo o pasa a espectador. El cliente usa POST /lol-lobby/v2/lobby/team/{equipo};
+ * entre azul y rojo, si falla, se prueba también el antiguo «switch-teams».
+ */
+async function joinTeam(team: LobbyTeam): Promise<void> {
+  try {
+    await lcu('POST', `/lol-lobby/v2/lobby/team/${team}`)
+  } catch (err) {
+    window.downq?.win.log('personalizada', `equipo ${team}:`, (err as Error).message)
+    if (team === 'spectator') throw err
+    await lcu('POST', '/lol-lobby/v1/lobby/custom/switch-teams')
+  }
 }
 
 /** Empieza la personalizada; el cliente responde 200 aunque no empiece y explica por qué. */
@@ -133,17 +224,28 @@ async function startCustom(): Promise<void> {
   }
 }
 
-/** Sala personalizada: dos equipos, bots, cambiar de lado y empezar (cualquier modo). */
+/** Sala personalizada: dos equipos, espectadores, roles, chat y empezar (cualquier modo). */
 export function CustomLobby(): React.JSX.Element {
   const { lobby, leave } = useLobby()
   const summoner = useLcu((s) => s.summoner)
   const champions = useGameData((s) => s.champions)
+  const roles = useCustomRoles((s) => s.roles)
   const [inviting, setInviting] = useState(false)
-  useBackdrop(champSplash(202), 0.28, 'gold')
-  if (!lobby) return <div />
-
-  const cfg = lobby.gameConfig
+  const [moving, setMoving] = useState(false)
+  const cfg = lobby?.gameConfig
   const me = summoner?.summonerId
+  const members = useMemo(
+    () => [
+      ...(cfg?.customTeam100 ?? []),
+      ...(cfg?.customTeam200 ?? []),
+      ...(cfg?.customSpectators ?? [])
+    ],
+    [cfg?.customTeam100, cfg?.customTeam200, cfg?.customSpectators]
+  )
+  const chat = useLobbyChat(members, me)
+  useBackdrop(champSplash(202), 0.28, 'gold')
+  if (!lobby || !cfg) return <div />
+
   const leader = !!lobby.localMember?.isLeader
   const addBot = (teamId: number): void => {
     const champ = champions[Math.floor(Math.random() * champions.length)]
@@ -157,9 +259,24 @@ export function CustomLobby(): React.JSX.Element {
   if (cfg.gameMode === 'PRACTICETOOL') return <PracticeLobby leader={leader} onLeave={leave} />
   const mode = describeCustom(cfg)
   const spectators = cfg.customSpectators ?? []
+  const where: LobbyTeam | null = cfg.customTeam100.some((m) => m.summonerId === me)
+    ? 'one'
+    : cfg.customTeam200.some((m) => m.summonerId === me)
+      ? 'two'
+      : spectators.some((m) => m.summonerId === me)
+        ? 'spectator'
+        : null
+  const move = (team: LobbyTeam): void => {
+    if (moving || team === where) return
+    setMoving(true)
+    void joinTeam(team)
+      .catch(toastError)
+      .finally(() => setMoving(false))
+  }
+  const pickRole = (r: CustomRole): void => void chat.chooseRole(r).catch(toastError)
 
   return (
-    <div className="relative flex h-full flex-col gap-6 px-10 py-7">
+    <div className="relative flex h-full flex-col gap-5 px-10 py-7">
       <div className="flex items-start justify-between">
         <div>
           <div className="ui-label text-arc">Partida personalizada · {mode.pick}</div>
@@ -194,6 +311,9 @@ export function CustomLobby(): React.JSX.Element {
           leader={leader}
           onAddBot={addBot}
           size={mode.teamSize}
+          roles={roles}
+          onRole={pickRole}
+          onJoin={where !== 'one' && !moving ? () => move('one') : undefined}
         />
         <div className="flex w-40 flex-col items-center justify-center gap-4">
           <motion.span
@@ -203,15 +323,21 @@ export function CustomLobby(): React.JSX.Element {
           >
             VS
           </motion.span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              void lcu('POST', '/lol-lobby/v1/lobby/custom/switch-teams').catch(toastError)
-            }
-          >
-            ⇄ Cambiar
-          </Button>
+          {(where === 'one' || where === 'two') && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={moving}
+              onClick={() => move(where === 'one' ? 'two' : 'one')}
+            >
+              ⇄ Cambiar
+            </Button>
+          )}
+          {where !== 'spectator' && (
+            <Button size="sm" variant="ghost" disabled={moving} onClick={() => move('spectator')}>
+              👁 Espectar
+            </Button>
+          )}
         </div>
         <Team
           side={200}
@@ -220,44 +346,50 @@ export function CustomLobby(): React.JSX.Element {
           leader={leader}
           onAddBot={addBot}
           size={mode.teamSize}
+          roles={roles}
+          onRole={pickRole}
+          onJoin={where !== 'two' && !moving ? () => move('two') : undefined}
         />
       </div>
 
-      {spectators.length > 0 && (
-        <div className="flex items-center justify-center gap-2 font-ui text-xs text-muted">
-          <span className="ui-label text-[10px]">👁 Espectadores</span>
-          {spectators.map((m) => (
-            <span
-              key={m.summonerId}
-              className="flex items-center gap-1.5 rounded-full border border-line-soft bg-ink/60 py-0.5 pl-0.5 pr-2.5"
-            >
-              <Avatar icon={m.summonerIconId} size={20} />
-              <MemberName m={m} />
-            </span>
-          ))}
+      <div className="flex h-44 shrink-0 gap-6">
+        <div className="flex w-[440px] min-w-0 flex-col">
+          <LobbyChatPanel chat={chat} members={members} me={me} />
         </div>
-      )}
-
-      <div className="flex h-24 items-center justify-center">
-        {leader ? (
-          <Button
-            variant="hextech"
-            size="xl"
-            className="min-w-80"
-            onClick={() => void startCustom()}
-          >
-            Empezar partida
-          </Button>
-        ) : (
-          <motion.div
-            className="flex items-center gap-3 font-ui text-sm text-muted"
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 2, repeat: Infinity }}
-          >
-            <span className="h-2 w-2 rounded-full bg-arc" />
-            Esperando a que el organizador empiece la partida…
-          </motion.div>
-        )}
+        <div className="flex flex-1 flex-col items-center justify-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-2 font-ui text-xs text-muted">
+            <span className="ui-label text-[10px]">👁 Espectadores</span>
+            {!spectators.length && <span className="text-muted/60">Nadie</span>}
+            {spectators.map((m) => (
+              <span
+                key={m.summonerId}
+                className={`flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 ${m.summonerId === me ? 'border-gold/60 text-gold-hi' : 'border-line-soft bg-ink/60'}`}
+              >
+                <Avatar icon={m.summonerIconId} size={20} />
+                <MemberName m={m} />
+              </span>
+            ))}
+          </div>
+          {leader ? (
+            <Button
+              variant="hextech"
+              size="xl"
+              className="min-w-80"
+              onClick={() => void startCustom()}
+            >
+              Empezar partida
+            </Button>
+          ) : (
+            <motion.div
+              className="flex items-center gap-3 font-ui text-sm text-muted"
+              animate={{ opacity: [0.5, 1, 0.5] }}
+              transition={{ duration: 2, repeat: Infinity }}
+            >
+              <span className="h-2 w-2 rounded-full bg-arc" />
+              Esperando a que el organizador empiece la partida…
+            </motion.div>
+          )}
+        </div>
       </div>
 
       <AnimatePresence>

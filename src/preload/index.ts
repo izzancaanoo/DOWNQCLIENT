@@ -50,6 +50,10 @@ const api: DownqApi = {
     mode: () => ipcRenderer.invoke('overlay:mode'),
     onMode: (cb) => listen('overlay:mode', cb)
   },
+  models: {
+    get: (alias) => ipcRenderer.invoke('models:get', alias),
+    prefetch: (alias) => ipcRenderer.send('models:prefetch', alias)
+  },
   media: {
     link: (source) => ipcRenderer.send('media:link', source),
     command: (cmd) => ipcRenderer.send('media:command', cmd),

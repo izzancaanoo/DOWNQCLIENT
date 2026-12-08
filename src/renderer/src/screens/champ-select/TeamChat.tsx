@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { playerName } from '@shared/aliases'
 import { isSystemChat } from '@shared/chat'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChampSelectSession, ChatMessage, Conversation } from '@shared/types'
@@ -99,7 +100,7 @@ export function TeamChat({ session }: { session: ChampSelectSession }): React.JS
         (x.puuid && m.fromId.startsWith(x.puuid))
     )
     const champ = p ? championById.get(p.championId || p.championPickIntent)?.name : undefined
-    const name = p?.gameName || m.fromId.split('@')[0].slice(0, 10) || 'Aliado'
+    const name = p ? playerName(session, p) : 'Aliado'
     return { name: champ ? `${name} (${champ})` : name, mine }
   }
 

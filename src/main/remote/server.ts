@@ -1,4 +1,5 @@
 import { phaseDeadline } from '../../shared/timer'
+import { playerName } from '../../shared/aliases'
 import { isSystemChat } from '../../shared/chat'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
@@ -588,7 +589,7 @@ export class RemotePickServer extends EventEmitter {
         (x.puuid && m.fromId.startsWith(x.puuid))
     )
     const champ = this.champions.find((c) => c.id === (p?.championId || p?.championPickIntent))
-    const name = mine ? 'Tú' : p?.gameName || m.fromId.split('@')[0].slice(0, 10) || 'Aliado'
+    const name = mine ? 'Tú' : session && p ? playerName(session, p) : 'Aliado'
     return {
       id: m.id,
       author: champ && !mine ? `${name} (${champ.name})` : name,
@@ -715,7 +716,7 @@ export class RemotePickServer extends EventEmitter {
     const team = (players: ChampSelectSession['myTeam']): TeamMember[] =>
       players.map((p) => ({
         cellId: p.cellId,
-        name: p.gameName ? `${p.gameName}` : `Invocador ${p.cellId + 1}`,
+        name: playerName(session, p),
         position: p.assignedPosition,
         championId: p.championId || p.championPickIntent,
         locked: lockedCells.has(p.cellId)

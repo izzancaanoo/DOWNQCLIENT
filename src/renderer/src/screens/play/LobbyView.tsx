@@ -103,6 +103,9 @@ function MemberCard({
       animate={{ opacity: 1, y: 0, rotateX: 0 }}
       exit={{ opacity: 0, scale: 0.9 }}
       transition={{ delay: index * 0.08, duration: 0.6, ease: EASE }}
+      // Con el selector de rol abierto la tarjeta va por encima de las de al lado: el menú es
+      // más ancho que ella y, si no, los clics acababan en «Invitar» del hueco vecino.
+      style={{ zIndex: open ? 30 : undefined }}
       className={`relative flex h-[360px] w-[210px] flex-col items-center overflow-visible rounded-[20px] border p-5 [transform-style:preserve-3d] ${
         isLocal
           ? 'border-gold/50 bg-[linear-gradient(180deg,rgb(226_182_92/0.16),rgb(12_18_32/0.85)_45%)]'

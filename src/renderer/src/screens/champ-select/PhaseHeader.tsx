@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { playerName } from '@shared/aliases'
 import type { ChampSelectSession } from '@shared/types'
 import {
   activeSide,
@@ -42,7 +43,12 @@ function phaseText(s: ChampSelectSession): { title: string; sub: string } {
   if (side === 'ally') {
     const names = flatActions(s)
       .filter((a) => a.isInProgress && a.isAllyAction)
-      .map((a) => s.myTeam.find((p) => p.cellId === a.actorCellId)?.gameName)
+      .map((a) =>
+        playerName(
+          s,
+          s.myTeam.find((p) => p.cellId === a.actorCellId)
+        )
+      )
       .filter(Boolean)
     return {
       title: 'Turno aliado',

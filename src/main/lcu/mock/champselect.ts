@@ -854,7 +854,8 @@ export class ChampSelectModule {
       const hover =
         this.acts.find((a) => a.actorCellId === c.cellId && a.type === 'pick' && a.isInProgress)
           ?.championId ?? 0
-      const showName = c.ally || !ranked
+      // Como el cliente real: en Solo/Dúo los aliados también salen ocultos (menos tú).
+      const showName = c.isLocal || (!ranked ? true : c.ally && this.cfg?.queueId !== 420)
       return {
         cellId: c.cellId,
         championId: locked ? c.championId : c.ally ? hover : 0,

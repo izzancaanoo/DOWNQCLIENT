@@ -6,6 +6,7 @@ import type {
   ReceivedInvitation
 } from '../../../shared/types'
 import type { World } from './world'
+import { CUSTOM_ROLES, roleMessage, type CustomRole } from '../../../shared/lobbyRoles'
 import type { DraftParticipant, DraftStart } from './champselect'
 import {
   chance,
@@ -166,6 +167,7 @@ export class LobbyModule {
       ),
       route('POST', '/lol-lobby/v1/lobby/custom/bots', ({ body }) => this.addBot(body as BotBody)),
       route('POST', '/lol-lobby/v1/lobby/custom/switch-teams', () => this.switchTeams()),
+      route('POST', '/lol-lobby/v2/lobby/team/:team', ({ params }) => this.moveMe(params[0])),
       route('POST', '/lol-lobby/v1/lobby/custom/start-champ-select', () => this.startCustom())
     ]
   }
@@ -224,6 +226,7 @@ export class LobbyModule {
     this.w.cancel(this.customOwnerStart)
     if (!this.lobby) return
     this.lobby = null
+    this.closeLobbyChat()
     this.w.emit('/lol-lobby/v2/lobby', null, 'Delete')
     if (this.w.phase === 'Lobby' || this.w.phase === 'Matchmaking') this.w.setPhase('None')
   }
@@ -283,6 +286,7 @@ export class LobbyModule {
     this.refreshCanStart()
     const me = this.local()
     if (me) this.lobby.localMember = me
+    this.syncLobbyChat()
     this.w.emit('/lol-lobby/v2/lobby', this.lobby, type)
     this.w.emit('/lol-lobby/v2/lobby/matchmaking/search-state', this.searchState())
   }
@@ -639,6 +643,80 @@ export class LobbyModule {
     return noContent()
   }
 
+  /** Chat de la sala personalizada: se abre con la sala y los demás anuncian su rol. */
+  private lobbyChat = ''
+  private announced = new Set<number>()
+
+  private syncLobbyChat(): void {
+    const l = this.lobby
+    if (!l?.gameConfig.isCustom || l.gameConfig.gameMode === 'PRACTICETOOL') return
+    const g = l.gameConfig
+    const others = [...g.customTeam100, ...g.customTeam200, ...(g.customSpectators ?? [])]
+      .filter((m) => !m.isBot && m.summonerId !== this.w.me.summonerId)
+      .map((m) => ({ summonerId: m.summonerId, puuid: m.puuid, name: m.gameName ?? '' }))
+    if (!this.lobbyChat) {
+      this.lobbyChat = `${l.partyId}@lol-custom-game.eu1.pvp.net`
+      this.announced.clear()
+      this.w.social.openGroupChat(this.lobbyChat, others, 'customGame')
+    } else this.w.social.setGroupMembers(this.lobbyChat, others)
+    // Los jugadores (con DownQ) eligen rol al poco de entrar, sin repetir si se puede.
+    const playing = [...g.customTeam100, ...g.customTeam200].filter(
+      (m) => !m.isBot && m.summonerId !== this.w.me.summonerId
+    )
+    for (const m of playing) {
+      if (this.announced.has(m.summonerId)) continue
+      this.announced.add(m.summonerId)
+      const chat = this.lobbyChat
+      this.w.later(rand(1500, 7000), () => {
+        if (this.lobbyChat !== chat) return
+        const team = g.customTeam100.includes(m) ? g.customTeam100 : g.customTeam200
+        const taken = new Set(team.map((x) => this.roles.get(x.summonerId)))
+        const role = pick(CUSTOM_ROLES.filter((r) => !taken.has(r))) ?? pick([...CUSTOM_ROLES])
+        this.roles.set(m.summonerId, role)
+        this.w.social.sayInGroup(chat, m, roleMessage(role))
+      })
+    }
+  }
+
+  private roles = new Map<number, CustomRole>()
+
+  private closeLobbyChat(): void {
+    if (!this.lobbyChat) return
+    this.w.social.closeGroupChat(this.lobbyChat)
+    this.lobbyChat = ''
+    this.roles.clear()
+  }
+
+  /** Cambiar de equipo o pasar a espectador (POST /lol-lobby/v2/lobby/team/{one|two|spectator}). */
+  private moveMe(team: string): ReturnType<Route['handler']> {
+    const l = this.lobby
+    if (!l?.gameConfig.isCustom) return fail(400, 'Solo en personalizadas')
+    const g = l.gameConfig
+    g.customSpectators ??= []
+    const target =
+      team === 'one'
+        ? g.customTeam100
+        : team === 'two'
+          ? g.customTeam200
+          : team === 'spectator'
+            ? g.customSpectators
+            : null
+    if (!target) return fail(400, `Equipo desconocido: ${team}`)
+    const id = this.w.me.summonerId
+    if (target.some((m) => m.summonerId === id)) return noContent()
+    const limit = target === g.customSpectators ? 10 : Math.max(1, g.maxLobbySize / 2)
+    if (target.length >= limit) return fail(409, 'Ese equipo está completo')
+    let me: LobbyMember | undefined
+    for (const list of [g.customTeam100, g.customTeam200, g.customSpectators]) {
+      const i = list.findIndex((m) => m.summonerId === id)
+      if (i >= 0) me = list.splice(i, 1)[0]
+    }
+    if (!me) return fail(404, 'No estás en la sala')
+    target.push({ ...me, teamId: team === 'one' ? 100 : team === 'two' ? 200 : 0 })
+    this.emitLobby()
+    return noContent()
+  }
+
   private switchTeams(): ReturnType<Route['handler']> {
     const l = this.lobby
     if (!l?.gameConfig.isCustom) return fail(400, 'Solo en personalizadas')
@@ -648,6 +726,7 @@ export class LobbyModule {
     const to = in100 ? l.gameConfig.customTeam200 : l.gameConfig.customTeam100
     if (to.length >= 5) return fail(409, 'El otro equipo está completo')
     const idx = from.findIndex((m) => m.summonerId === id)
+    if (idx < 0) return fail(409, 'Eres espectador: únete primero a un equipo')
     const [me] = from.splice(idx, 1)
     to.push({ ...me, teamId: in100 ? 200 : 100 })
     this.emitLobby()
@@ -659,6 +738,7 @@ export class LobbyModule {
     if (!l?.gameConfig.isCustom) return fail(400, 'Solo en personalizadas')
     if (!byOwner && !this.local()?.isLeader) return fail(403, 'Solo el líder puede empezar')
     this.w.cancel(this.customOwnerStart)
+    this.closeLobbyChat()
     const id = this.w.me.summonerId
     const myTeam = l.gameConfig.customTeam100.some((m) => m.summonerId === id)
       ? l.gameConfig.customTeam100

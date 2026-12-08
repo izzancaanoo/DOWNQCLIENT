@@ -198,7 +198,7 @@ const winBtn =
 
 export function TitleBar(): React.JSX.Element {
   return (
-    <header className="drag relative z-40 flex h-9 shrink-0 items-center justify-between border-b border-line-soft bg-ink/85 pl-3 backdrop-blur">
+    <header className="drag relative z-40 flex h-9 shrink-0 items-center justify-between border-b border-line-soft bg-ink/95 pl-3">
       <div className="flex items-center gap-2">
         <motion.div whileHover={{ rotate: [0, -8, 8, 0] }} transition={{ duration: 0.5 }}>
           <Crest size={16} compact />

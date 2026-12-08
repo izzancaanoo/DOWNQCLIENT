@@ -21,6 +21,7 @@ import { log, logFile } from './log'
 import { Updater } from './updater'
 import { Overlay } from './overlay'
 import { MediaBridge } from './media'
+import { championModel } from './models'
 
 // Modo demo: `DOWNQ_MOCK=1` o argumento `--mock`. También se activa desde la UI.
 const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--mock')
@@ -184,6 +185,12 @@ function registerIpc(): void {
     if (source === 'spotify' || source === 'ytmusic') media.open(source)
   })
   ipcMain.handle('media:state', () => media.state)
+  ipcMain.handle('models:get', (_e, alias: unknown) =>
+    typeof alias === 'string' ? championModel(alias) : null
+  )
+  ipcMain.on('models:prefetch', (_e, alias: unknown) => {
+    if (typeof alias === 'string') void championModel(alias)
+  })
   media.on('state', (s: MediaState | null) => send('media:state', s))
 
   // Trae la ventana al frente (partida encontrada, te toca banear/elegir…).
@@ -220,9 +227,24 @@ function registerIpc(): void {
   remote.on('info', (info: RemoteInfo) => send('remote:info', info))
 }
 
+// Fluidez: que la interfaz se pinte con la GPU. Chromium deja fuera algunas tarjetas y
+// controladores (lista negra) y entonces todo se pinta con la CPU y las animaciones van a
+// tirones; si la GPU fallase de verdad, Chromium vuelve solo al modo por software.
+app.commandLine.appendSwitch('ignore-gpu-blocklist')
+app.commandLine.appendSwitch('enable-gpu-rasterization')
+app.commandLine.appendSwitch('enable-zero-copy')
+
 app.whenReady().then(() => {
   overlay.registerHotkey()
   log(`DownQ Client ${app.getVersion()} · ${process.platform} · demo=${startMock}`)
+  // Para diagnosticar tirones: ¿se está usando la GPU para componer y pintar?
+  const gpu = app.getGPUFeatureStatus()
+  log(
+    'gpu:',
+    `composición=${gpu.gpu_compositing}`,
+    `rasterizado=${gpu.rasterization}`,
+    `webgl=${gpu.webgl}`
+  )
   electronApp.setAppUserModelId('gg.downq.client')
 
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))

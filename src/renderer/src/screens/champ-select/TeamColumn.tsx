@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { playerName } from '@shared/aliases'
 import type { ChampSelectSession, ChampSelectTrade } from '@shared/types'
 import { champSplash, lcu } from '@renderer/lib/lcu'
 import {
@@ -12,6 +13,7 @@ import {
   type SwapKind
 } from '@renderer/lib/champSelect'
 import { sfx } from '@renderer/lib/sfx'
+import { useCustomRoles } from '@renderer/stores/customRoles'
 import { useGameData } from '@renderer/stores/gameData'
 import { toastError } from '@renderer/stores/toast'
 import { SpellIcon } from '@renderer/components/ui/GameIcons'
@@ -107,7 +109,7 @@ function SwapActions({ items }: { items: SwapItem[] }): React.JSX.Element | null
                   `/lol-champ-select/v1/session/${SWAP_PATH[kind]}/${swap.id}/${action}`
                 ).catch(toastError)
               }}
-              className={`group/swap relative flex h-7 w-7 items-center justify-center rounded-full border backdrop-blur ${
+              className={`group/swap relative flex h-7 w-7 items-center justify-center rounded-full border bg-ink/80 ${
                 declined
                   ? 'border-loss/70 bg-loss/25 text-loss'
                   : sent
@@ -139,7 +141,8 @@ function PlayerCard({
   side,
   index,
   swaps,
-  next
+  next,
+  name
 }: {
   view: CellView
   side: 'ally' | 'enemy'
@@ -147,6 +150,8 @@ function PlayerCard({
   swaps?: SwapItem[]
   /** va justo después del turno actual ('pick' o 'ban') */
   next: string | null
+  /** Riot ID o alias si el cliente lo oculta */
+  name: string
 }): React.JSX.Element {
   const champ = useGameData((s) => s.championById.get(view.championId))
   const { player, championId, state, isLocal } = view
@@ -154,9 +159,9 @@ function PlayerCard({
   const locked = state === 'locked'
   const mirrored = side === 'enemy'
   const hiddenName = !player.gameName
-  const name = player.gameName || `Invocador ${index + 1}`
   const accent = side === 'ally' ? 'var(--color-arc)' : 'var(--color-loss)'
-  const role = roleKey(player.assignedPosition)
+  const customRole = useCustomRoles((st) => st.roles[player.summonerId])
+  const role = roleKey(player.assignedPosition || customRole)
 
   return (
     <motion.div
@@ -386,6 +391,7 @@ export function TeamColumn({
           index={i}
           swaps={swapsFor(p.cellId)}
           next={upcoming.cells.has(p.cellId) ? upcoming.type : null}
+          name={playerName(session, p)}
         />
       ))}
     </div>

@@ -59,30 +59,59 @@ export function Particles({ density = 4, className = '', arc = 0.25 }: Props): R
       parts = Array.from({ length: count }, () => spawn(true))
     }
 
-    const frame = (): void => {
+    // Un sprite por color (el degradado se dibuja una vez, no por partícula y fotograma).
+    const SPRITE = 32
+    const sprite = (color: string): HTMLCanvasElement => {
+      const c = document.createElement('canvas')
+      c.width = c.height = SPRITE
+      const sg = c.getContext('2d')!
+      const grad = sg.createRadialGradient(
+        SPRITE / 2,
+        SPRITE / 2,
+        0,
+        SPRITE / 2,
+        SPRITE / 2,
+        SPRITE / 2
+      )
+      grad.addColorStop(0, `rgba(${color},1)`)
+      grad.addColorStop(1, `rgba(${color},0)`)
+      sg.fillStyle = grad
+      sg.fillRect(0, 0, SPRITE, SPRITE)
+      return c
+    }
+    const cyanSprite = sprite('95,212,230')
+    const goldSprite = sprite('255,214,140')
+
+    // A 30 fps: se mueven tan despacio que no se nota, y deja la mitad de trabajo libre.
+    const STEP = 1000 / 30
+    let lastDraw = 0
+    const frame = (now: number): void => {
+      raf = requestAnimationFrame(frame)
+      if (now - lastDraw < STEP - 2) return
+      // Avanza lo mismo que antes a 60 fps (dos pasos por dibujo).
+      const steps = lastDraw ? Math.min(4, Math.round((now - lastDraw) / (1000 / 60))) : 2
+      lastDraw = now
       g.clearRect(0, 0, w, h)
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i]
-        p.life++
-        p.tw += 0.05
-        p.x += p.vx + Math.sin(p.tw * 0.3) * 0.12
-        p.y += p.vy
+        for (let k = 0; k < steps; k++) {
+          p.life++
+          p.tw += 0.05
+          p.x += p.vx + Math.sin(p.tw * 0.3) * 0.12
+          p.y += p.vy
+        }
         const t = p.life / p.max
-        const alpha = Math.sin(Math.PI * Math.min(1, t)) * (0.55 + Math.sin(p.tw) * 0.25)
         if (t >= 1 || p.y < -10) {
           parts[i] = spawn(false)
           continue
         }
-        const color = p.cyan ? '95,212,230' : '255,214,140'
-        const grad = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4)
-        grad.addColorStop(0, `rgba(${color},${alpha})`)
-        grad.addColorStop(1, `rgba(${color},0)`)
-        g.fillStyle = grad
-        g.beginPath()
-        g.arc(p.x, p.y, p.r * 4, 0, Math.PI * 2)
-        g.fill()
+        const alpha = Math.sin(Math.PI * Math.min(1, t)) * (0.55 + Math.sin(p.tw) * 0.25)
+        if (alpha <= 0.01) continue
+        const size = p.r * 8
+        g.globalAlpha = alpha
+        g.drawImage(p.cyan ? cyanSprite : goldSprite, p.x - size / 2, p.y - size / 2, size, size)
       }
-      raf = requestAnimationFrame(frame)
+      g.globalAlpha = 1
     }
 
     resize()
