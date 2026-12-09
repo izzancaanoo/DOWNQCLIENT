@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { usePreload } from './stores/preload'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLcu } from './stores/lcu'
 import { useGameData } from './stores/gameData'
@@ -54,6 +55,7 @@ export default function App(): React.JSX.Element {
     useSocial.getState().init()
     useProfile.getState().init()
     useGame.getState().init()
+    usePreload.getState().init()
   }, [init])
 
   const connected = status.state === 'connected'

@@ -249,8 +249,11 @@ export class ChampSelectModule {
         .map((c) => ({ summonerId: c.summonerId, puuid: c.puuid, name: c.gameName }))
     )
     this.w.setPhase('ChampSelect')
-    if (cfg.mode === 'ranked') this.enter('PLANNING', MS.planning)
-    else if (cfg.mode === 'random') this.startFinalization()
+    if (cfg.mode === 'ranked') {
+      this.enter('PLANNING', MS.planning)
+      // Como el cliente real: durante la planificación los baneos ya salen «en curso».
+      for (const a of this.acts) if (a.group === 0 && a.type === 'ban') a.isInProgress = true
+    } else if (cfg.mode === 'random') this.startFinalization()
     else this.startGroup(0)
     this.emit('Create')
     this.loop = this.w.every(200, () => this.step())

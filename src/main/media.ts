@@ -24,6 +24,8 @@ function Await($op, [Type]$type) {
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$asStreamForRead = ([System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1 })[0]
+$dataReaderNew = ([Windows.Storage.Streams.DataReader].GetConstructors() | Where-Object { $_.GetParameters().Count -eq 1 })[0]
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 if (-not $mgr) { [Console]::Out.WriteLine('{"error":"sin control multimedia"}'); exit 1 }
 
@@ -161,9 +163,11 @@ while ($true) {
         if (-not $st) { $why = 'no se pudo abrir la carátula' }
         else {
           $type = if ($st.ContentType) { $st.ContentType } else { 'image/jpeg' }
+          # PowerShell 5 no ve los métodos de interfaz de los objetos de Windows (__ComObject):
+          # se llaman por reflexión, que sí hace la conversión (igual que Await con AsTask).
           # Forma 1: como flujo de .NET
           try {
-            $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st)
+            $net = $asStreamForRead.Invoke($null, @($st))
             $ms = New-Object System.IO.MemoryStream
             $net.CopyTo($ms)
             if ($ms.Length -gt 0) { $art = "data:$type;base64," + [Convert]::ToBase64String($ms.ToArray()) }
@@ -173,11 +177,14 @@ while ($true) {
           if (-not $art) {
             try {
               $size = [uint32]$st.Size
-              $dr = New-Object Windows.Storage.Streams.DataReader($st.GetInputStreamAt(0))
-              $null = Await ($dr.LoadAsync($size)) ([uint32])
-              $bytes = New-Object byte[] $size
-              $dr.ReadBytes($bytes)
-              if ($size -gt 0) { $art = "data:$type;base64," + [Convert]::ToBase64String($bytes) }
+              if (-not $size) { $size = [uint32]4194304 }
+              $dr = $dataReaderNew.Invoke(@($st))
+              $got = Await ($dr.LoadAsync($size)) ([uint32])
+              if ($got -gt 0) {
+                $bytes = New-Object byte[] $got
+                $dr.ReadBytes($bytes)
+                $art = "data:$type;base64," + [Convert]::ToBase64String($bytes)
+              }
             } catch { $why = "$why · lector: $($_.Exception.Message)" }
           }
         }

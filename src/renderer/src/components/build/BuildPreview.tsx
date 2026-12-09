@@ -152,7 +152,7 @@ export function Situational({
   )
 }
 
-/** Orden de objetos: inicio → build completa de 6 (con flechas), situacionales aparte. */
+/** Orden de objetos: inicio → build completa (6, u 8 en ADC) con flechas; situacionales aparte. */
 export function ItemsPreview({
   build,
   owned
@@ -163,7 +163,7 @@ export function ItemsPreview({
   const path = fullBuild(build)
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {build.items.starter.map((id, i) => (
           <OwnedItem key={`s${i}`} id={id} i={i} owned={owned} />
         ))}

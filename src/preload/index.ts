@@ -52,7 +52,11 @@ const api: DownqApi = {
   },
   models: {
     get: (alias) => ipcRenderer.invoke('models:get', alias),
-    prefetch: (alias) => ipcRenderer.send('models:prefetch', alias)
+    prefetch: (alias) => ipcRenderer.send('models:prefetch', alias),
+    file: (path) => ipcRenderer.invoke('models:file', path),
+    preload: (on) => ipcRenderer.send('models:preload', on),
+    preloadState: () => ipcRenderer.invoke('models:preload-state'),
+    onPreload: (cb) => listen('models:preload', cb)
   },
   media: {
     link: (source) => ipcRenderer.send('media:link', source),

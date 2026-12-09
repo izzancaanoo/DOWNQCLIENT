@@ -17,9 +17,29 @@ function parseModel(data: Uint8Array): Promise<GLTF> {
  * El modelo 3D del campeón, o null si no llega a tiempo (sin red, primera vez con un
  * campeón grande…): entonces se usa la animación plana.
  */
+let webgl: boolean | null = null
+
+/**
+ * ¿Se puede pintar en 3D? Algunos equipos tienen WebGL desactivado (controladores antiguos,
+ * escritorio remoto…) y crear la escena lanzaría un error: entonces se usa la versión plana.
+ */
+export function hasWebGL(): boolean {
+  if (webgl !== null) return webgl
+  try {
+    const c = document.createElement('canvas')
+    const gl = c.getContext('webgl2') ?? c.getContext('webgl')
+    webgl = !!gl
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  } catch {
+    webgl = false
+  }
+  if (!webgl) window.downq?.win.log('gpu', 'WebGL no disponible: animaciones 3D desactivadas')
+  return webgl
+}
+
 export async function loadChampModel(alias: string, timeoutMs: number): Promise<GLTF | null> {
   const api = window.downq?.models
-  if (!api || !alias) return null
+  if (!api || !alias || !hasWebGL()) return null
   const timeout = new Promise<null>((r) => setTimeout(() => r(null), timeoutMs))
   const work = api
     .get(alias)

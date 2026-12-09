@@ -16,6 +16,14 @@ import type {
 } from './types'
 
 /** API que el preload expone en `window.downq`. */
+export interface PreloadState {
+  done: number
+  total: number
+  running: boolean
+  paused: boolean
+  finished: boolean
+}
+
 export interface DownqApi {
   lcu: {
     status(): Promise<LcuStatus>
@@ -87,6 +95,12 @@ export interface DownqApi {
     get(alias: string): Promise<Uint8Array | null>
     /** Lo descarga en segundo plano para tenerlo listo. */
     prefetch(alias: string): void
+    /** Archivo de un aspecto publicado por CommunityDragon (malla, datos, textura). */
+    file(path: string): Promise<Uint8Array | null>
+    /** Descarga por adelantado de todos los modelos (primera instalación). */
+    preload(on: boolean): void
+    preloadState(): Promise<PreloadState>
+    onPreload(cb: (s: PreloadState) => void): () => void
   }
   update: {
     status(): Promise<UpdateStatus>

@@ -21,10 +21,12 @@ export function findMyAction(
   const mine = session.actions
     .flat()
     .filter((a) => a.actorCellId === session.localPlayerCellId && !a.completed)
+  // En planificación el cliente de LoL marca el baneo como «en curso», pero lo único que se
+  // puede hacer es declarar el pick.
+  if (session.timer.phase === 'PLANNING') return mine.find((a) => a.type === 'pick') ?? null
   const active = mine.find((a) => a.isInProgress)
   if (active) return active
-  if (session.timer.phase === 'PLANNING' || future)
-    return mine.find((a) => a.type === 'pick') ?? null
+  if (future) return mine.find((a) => a.type === 'pick') ?? null
   return null
 }
 

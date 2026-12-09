@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChampSelectPlayer } from '@shared/types'
-import { asset, champSplash } from '@renderer/lib/lcu'
+import { asset, champSplash, champTile } from '@renderer/lib/lcu'
+import { useGameData } from '@renderer/stores/gameData'
+import { SkinStage } from './SkinStage'
+import { prefetchSkin } from '@renderer/lib/skinModel'
 import { sfx } from '@renderer/lib/sfx'
 import { useChampSelect, updateMySelection } from '@renderer/stores/champSelect'
 import { toastError } from '@renderer/stores/toast'
 import { IconLock } from '@renderer/components/icons'
 
-/** Selección de aspecto en carrusel 3D (coverflow) + cromas. */
+/** Selección de aspecto: el aspecto en 3D, tira para saltar entre ellos y cromas. */
 export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Element {
   const skins = useChampSelect((s) => s.skins)
   const parent = skins.find(
@@ -24,6 +27,9 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
     setFocus(selectedIndex)
   }
   const focused = skins[focus]
+  const alias = useGameData((st) =>
+    focused ? (st.championById.get(focused.championId)?.alias ?? '') : ''
+  )
 
   const select = (id: number, unlocked: boolean): void => {
     if (!unlocked || id === me.selectedSkinId) return
@@ -37,6 +43,13 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
     setFocus(i)
     if (skins[i]?.unlocked) select(skins[i].id, true)
   }
+
+  // Los aspectos de al lado se descargan ya, para que al pasar carguen al momento.
+  const prevId = skins[focus - 1]?.id ?? 0
+  const nextId = skins[focus + 1]?.id ?? 0
+  useEffect(() => {
+    for (const id of [nextId, prevId]) if (id) void prefetchSkin(alias, id).catch(() => {})
+  }, [alias, prevId, nextId])
 
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
@@ -60,67 +73,54 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
     )
   }
 
+  // Lo que se ve en 3D: el croma equipado si es de este aspecto, si no el aspecto.
+  const shownId =
+    focused && focused.chromas.some((c) => c.id === me.selectedSkinId)
+      ? me.selectedSkinId
+      : (focused?.id ?? 0)
+
   return (
     <div className="relative flex h-full min-h-0 flex-col items-center">
       <div
-        className="relative min-h-0 w-full flex-1 overflow-hidden rounded-xl [perspective:1100px] [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]"
+        className="relative min-h-0 w-full flex-1 overflow-hidden rounded-xl"
         onWheel={(e) => move(focus + (e.deltaY > 0 || e.deltaX > 0 ? 1 : -1))}
       >
-        {skins.map((s, i) => {
-          const d = i - focus
-          const abs = Math.abs(d)
-          if (abs > 4) return null
-          const active = d === 0
-          return (
-            <motion.button
-              key={s.id}
-              onClick={() => (active ? select(s.id, s.unlocked) : move(i))}
-              className="absolute left-1/2 top-1/2 h-[88%] max-h-[380px] w-[230px] overflow-hidden rounded-2xl border"
-              style={{
-                zIndex: 10 - abs,
-                borderColor: active ? 'var(--color-gold)' : 'rgb(214 178 101 / 0.2)'
-              }}
-              initial={false}
-              animate={{
-                x: `calc(-50% + ${d * 150 + Math.sign(d) * 60}px)`,
-                y: '-50%',
-                rotateY: d === 0 ? 0 : d > 0 ? -42 : 42,
-                scale: active ? 1 : 0.78,
-                opacity: abs > 3 ? 0 : 1 - abs * 0.18,
-                filter: active ? 'brightness(1)' : 'brightness(0.55)'
-              }}
-              transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+        {focused && (
+          <SkinStage
+            alias={alias}
+            skinId={shownId}
+            splash={
+              focused.splashPath
+                ? asset(focused.splashPath)
+                : champSplash(focused.championId, focused.id)
+            }
+            locked={!focused.unlocked}
+          />
+        )}
+        {/* Nombre y estado */}
+        <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center gap-1">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={focused?.id}
+              className="font-display text-xl font-bold text-gold-hi drop-shadow-[0_2px_8px_rgb(0_0_0/0.8)]"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
             >
-              <img
-                src={s.splashPath ? asset(s.splashPath) : champSplash(s.championId, s.id)}
-                alt=""
-                className={`h-full w-full object-cover object-[50%_20%] ${s.unlocked ? '' : 'grayscale'}`}
-                draggable={false}
-              />
-              <div className="absolute inset-0 bg-[linear-gradient(0deg,rgb(7_10_18/0.95)_5%,transparent_45%)]" />
-              {!s.unlocked && (
-                <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-ink/80 px-2 py-1 font-ui text-[10px] uppercase tracking-wider text-muted">
-                  <IconLock className="h-3.5 w-3.5" /> Bloqueado
-                </span>
-              )}
-              {active && me.selectedSkinId === s.id && (
-                <motion.span
-                  layoutId="skin-selected"
-                  className="absolute left-3 top-3 rounded-full bg-gold px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider text-ink"
-                >
-                  ✓ Equipado
-                </motion.span>
-              )}
-              <div className="absolute inset-x-0 bottom-0 p-3 text-left">
-                <div
-                  className={`font-display text-sm font-bold leading-tight ${active ? 'text-gold-hi' : 'text-fg/80'}`}
-                >
-                  {s.name}
-                </div>
-              </div>
-            </motion.button>
-          )
-        })}
+              {focused?.name}
+            </motion.div>
+          </AnimatePresence>
+          {focused && me.selectedSkinId === focused.id && (
+            <span className="rounded-full bg-gold px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider text-ink">
+              ✓ Equipado
+            </span>
+          )}
+          {focused && !focused.unlocked && (
+            <span className="flex items-center gap-1 rounded-full bg-ink/80 px-2 py-1 font-ui text-[10px] uppercase tracking-wider text-muted">
+              <IconLock className="h-3.5 w-3.5" /> No lo tienes
+            </span>
+          )}
+        </div>
         <button
           onClick={() => move(focus - 1)}
           className="absolute left-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-ink/70 text-gold-hi hover:border-gold"
@@ -133,6 +133,26 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
         >
           ›
         </button>
+      </div>
+
+      {/* Tira de aspectos para saltar directamente */}
+      <div className="flex max-w-full shrink-0 gap-1.5 overflow-x-auto px-2 pt-2">
+        {skins.map((sk, i) => (
+          <button
+            key={sk.id}
+            title={sk.name}
+            onClick={() => move(i)}
+            className={`h-9 w-9 shrink-0 overflow-hidden rounded-lg border-2 transition-transform hover:scale-110 ${i === focus ? 'border-gold' : 'border-transparent opacity-60'}`}
+          >
+            <img
+              src={champTile(sk.championId, sk.id)}
+              alt=""
+              loading="lazy"
+              draggable={false}
+              className={`h-full w-full object-cover ${sk.unlocked ? '' : 'grayscale'}`}
+            />
+          </button>
+        ))}
       </div>
 
       <div className="flex h-16 shrink-0 flex-col items-center justify-center gap-2">

@@ -346,20 +346,34 @@ export function LockBurst({
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.5 } }}
     >
+      {/* Fondo oscuro: el nombre se lee aunque detrás haya mucho */}
       <motion.div
-        className="absolute inset-0"
-        style={{ background: `${color} / 0.35)` }}
-        initial={{ opacity: 0.9 }}
-        animate={{ opacity: 0 }}
-        transition={{ duration: 0.5 }}
+        className="absolute inset-0 bg-ink"
+        initial={{ opacity: 0.85 }}
+        animate={{ opacity: [0.85, 0.85, 0] }}
+        transition={{ duration: 1.7, times: [0, 0.7, 1] }}
       />
       <motion.img
         src={champSplash(championId)}
         alt=""
         className="absolute h-full w-full object-cover object-[50%_25%]"
-        initial={{ opacity: 0.85, scale: 1.25 }}
-        animate={{ opacity: 0, scale: 1 }}
-        transition={{ duration: 1.4, ease: EASE }}
+        initial={{ opacity: 1, scale: 1.25 }}
+        animate={{ opacity: [1, 0.75, 0], scale: 1 }}
+        transition={{ duration: 1.6, ease: EASE, times: [0, 0.6, 1] }}
+      />
+      <motion.div
+        className="absolute inset-0"
+        style={{ background: `${color} / 0.4)` }}
+        initial={{ opacity: 1 }}
+        animate={{ opacity: 0 }}
+        transition={{ duration: 0.5 }}
+      />
+      {/* Franja oscura detrás del nombre */}
+      <motion.div
+        className="absolute inset-x-0 h-44 bg-[linear-gradient(90deg,transparent,rgb(7_10_18/0.9)_25%,rgb(7_10_18/0.9)_75%,transparent)]"
+        initial={{ scaleY: 0, opacity: 1 }}
+        animate={{ scaleY: 1, opacity: [1, 1, 0] }}
+        transition={{ duration: 1.6, times: [0, 0.75, 1] }}
       />
       {[0, 1, 2].map((i) => (
         <motion.span
@@ -377,13 +391,10 @@ export function LockBurst({
         animate={{ scale: 1, opacity: [0, 1, 1, 0], letterSpacing: '0.14em' }}
         transition={{ duration: 1.6, times: [0, 0.15, 0.75, 1], ease: EASE }}
       >
-        <div
-          className="font-display text-7xl font-bold text-shimmer"
-          style={{ textShadow: `0 0 40px ${color} / 0.7)` }}
-        >
+        <div className="font-display text-7xl font-bold text-shimmer [filter:drop-shadow(0_3px_0_rgb(0_0_0/0.9))_drop-shadow(0_0_24px_rgb(226_182_92/0.6))]">
           {name.toUpperCase()}
         </div>
-        <div className="mt-2 font-ui text-sm font-bold uppercase tracking-[0.5em] text-fg/80">
+        <div className="mt-2 font-ui text-sm font-bold uppercase tracking-[0.5em] text-fg drop-shadow-[0_2px_6px_rgb(0_0_0/0.9)]">
           Fijado
         </div>
       </motion.div>

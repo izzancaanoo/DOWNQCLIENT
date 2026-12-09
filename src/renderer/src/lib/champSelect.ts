@@ -21,10 +21,9 @@ export const flatActions = (s: ChampSelectSession): ChampSelectAction[] => s.act
 /** Misma regla que el main: acción en curso del jugador local, o su pick si estamos en planificación. */
 export function myAction(s: ChampSelectSession): ChampSelectAction | null {
   const mine = flatActions(s).filter((a) => a.actorCellId === s.localPlayerCellId && !a.completed)
-  return (
-    mine.find((a) => a.isInProgress) ??
-    (s.timer.phase === 'PLANNING' ? (mine.find((a) => a.type === 'pick') ?? null) : null)
-  )
+  // En planificación el cliente de LoL marca el baneo como «en curso», pero solo se declara el pick.
+  if (s.timer.phase === 'PLANNING') return mine.find((a) => a.type === 'pick') ?? null
+  return mine.find((a) => a.isInProgress) ?? null
 }
 
 export function localPlayer(s: ChampSelectSession): ChampSelectPlayer | undefined {
@@ -44,7 +43,7 @@ export interface CellView {
 export function cellView(s: ChampSelectSession, player: ChampSelectPlayer): CellView {
   const actions = flatActions(s).filter((a) => a.actorCellId === player.cellId)
   const locked = actions.some((a) => a.type === 'pick' && a.completed)
-  const active = actions.find((a) => a.isInProgress)
+  const active = s.timer.phase === 'PLANNING' ? undefined : actions.find((a) => a.isInProgress)
   let state: CellState = 'idle'
   if (locked) state = 'locked'
   else if (active?.type === 'ban') state = 'banning'

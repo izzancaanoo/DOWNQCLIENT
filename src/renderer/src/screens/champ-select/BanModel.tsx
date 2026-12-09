@@ -54,7 +54,12 @@ export function BanModel({ gltf }: { gltf: GLTF }): React.JSX.Element {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
+    let renderer: WebGLRenderer
+    try {
+      renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
+    } catch {
+      return // sin WebGL: queda el fondo y los efectos 2D de la animación
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     const camera = new PerspectiveCamera(28, 1, 1, 10000)
     let dead = false

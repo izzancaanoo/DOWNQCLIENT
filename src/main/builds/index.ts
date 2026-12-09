@@ -9,6 +9,7 @@ import type { LcuService } from '../lcu/service'
 import { BOOTS, ITEM_POOLS, KEYSTONE_STYLE, KEYSTONES } from '../lcu/mock/history'
 import { POSITION_SPELLS, type Pos } from '../lcu/mock/util'
 import { OpggProvider } from './opgg'
+import { buildSize } from '../../shared/itemSet'
 
 /**
  * Fuente de builds populares. El cliente solo depende de esta interfaz, así que
@@ -92,9 +93,9 @@ export class SampleProvider implements BuildProvider {
           starter: [role === 'jungle' ? 1103 : role === 'utility' ? 3865 : 1055, 2003].filter(
             (id) => itemIds.has(id)
           ),
-          core: pool.slice(0, 5),
+          core: pool.slice(0, buildSize(role)),
           boots: BOOTS[role].find((id) => itemIds.has(id)) ?? 3006,
-          situational: pool.slice(5, 9)
+          situational: pool.slice(buildSize(role), buildSize(role) + 4)
         },
         skillOrder: role === 'jungle' || role === 'top' ? ['Q', 'E', 'W'] : ['Q', 'W', 'E']
       }

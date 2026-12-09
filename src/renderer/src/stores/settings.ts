@@ -54,6 +54,8 @@ export interface Settings {
   musicLink: MusicLink | null
   /** callar la música del cliente mientras suena la tuya */
   pauseOwnMusic: boolean
+  /** descargar por adelantado los modelos 3D (baneo y aspectos) para que carguen al instante */
+  preloadModels: boolean
   /** overlay durante la partida */
   overlayOn: boolean
   overlayOpacity: number
@@ -76,6 +78,7 @@ const DEFAULTS: Settings = {
   flashKey: 'auto',
   musicLink: null,
   pauseOwnMusic: true,
+  preloadModels: true,
   overlayOn: false,
   overlayOpacity: 0.9,
   overlayScale: 1,

@@ -82,9 +82,33 @@ interface ItemInfo {
 }
 
 /**
+ * ¿Es unas botas? Cualquier objeto que salga de las Botas (1001), también las mejoradas de
+ * nivel 3, que se fabrican con las de nivel 2 (Botas de hechicero → Zapatos del lanzahechizos…).
+ */
+export function bootsChecker(items: Map<number, ItemInfo>): (id: number) => boolean {
+  const cache = new Map<number, boolean>()
+  const check = (id: number, depth: number): boolean => {
+    if (id === BASIC_BOOTS || depth > 4) return false
+    const known = cache.get(id)
+    if (known !== undefined) return known
+    const from = items.get(id)?.from ?? []
+    const yes = from.some((c) => c === BASIC_BOOTS || check(c, depth + 1))
+    cache.set(id, yes)
+    return yes
+  }
+  return (id) => check(id, 0)
+}
+
+/** Objetos de la build completa sin contar las botas: 5, o 7 para los tiradores (ADC), que
+ *  con la misión de rol llevan las botas en su propio hueco. */
+export function buildSize(role: string): number {
+  return /^(bottom|adc|bot)$/i.test(role) ? 7 : 5
+}
+
+/**
  * Build adaptada a lo que llevas: los objetos terminados que ya has comprado van primero (en el
  * orden de tu inventario, aunque no sean los de la build) y después lo que te falta de la build
- * recomendada, hasta 6. Si llevas botas (de nivel 2 o mejoradas), las recomendadas se quitan.
+ * recomendada, hasta 6 (8 en ADC: 7 y las botas). Si llevas botas (de nivel 2 o mejoradas), las recomendadas se quitan.
  */
 export function adaptBuild(
   build: ChampionBuild,
@@ -94,25 +118,15 @@ export function adaptBuild(
   const full = fullBuild(build)
   const components = new Set<number>()
   for (const it of items.values()) for (const c of it.from ?? []) components.add(c)
-  // Botas: cualquier objeto que salga de las Botas (1001), también las mejoradas de nivel 3,
-  // que se fabrican con las de nivel 2 (Botas de hechicero → Zapatos del lanzahechizos…).
-  const bootsCache = new Map<number, boolean>()
-  const isBoots = (id: number, depth = 0): boolean => {
-    if (id === BASIC_BOOTS || depth > 4) return false
-    const known = bootsCache.get(id)
-    if (known !== undefined) return known
-    const from = items.get(id)?.from ?? []
-    const yes = from.some((c) => c === BASIC_BOOTS || isBoots(c, depth + 1))
-    bootsCache.set(id, yes)
-    return yes
-  }
+  const isBoots = bootsChecker(items)
   // Unas botas de nivel 2 son componente de las de nivel 3, pero ya cuentan como terminadas.
   const finished = (id: number): boolean =>
     isBoots(id) || (!components.has(id) && (items.get(id)?.priceTotal ?? 0) >= 500)
   const bought = inventory.filter((id, i) => finished(id) && inventory.indexOf(id) === i)
   const hasBoots = bought.some(isBoots)
   const rest = full.filter((id) => !bought.includes(id) && !(hasBoots && isBoots(id)))
-  const order = [...bought, ...rest].slice(0, Math.max(6, bought.length))
+  const slots = buildSize(build.role) + 1
+  const order = [...bought, ...rest].slice(0, Math.max(slots, bought.length))
   return {
     order,
     next: order.find((id) => !bought.includes(id)),

@@ -1,6 +1,6 @@
 {
   "name": "downq-client",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Cliente alternativo de League of Legends para el torneo DownQChallenge",
   "main": "./out/main/index.js",
   "author": "DownQChallenge",

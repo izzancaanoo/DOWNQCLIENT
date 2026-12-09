@@ -1,9 +1,11 @@
 import { net } from 'electron'
-import type { ChampionBuild, ChampionSummary } from '../../shared/types'
+import type { ChampionBuild, ChampionSummary, Item } from '../../shared/types'
+import { bootsChecker, buildSize } from '../../shared/itemSet'
 import type { LcuService } from '../lcu/service'
 import type { Pos } from '../lcu/mock/util'
 import type { BuildProvider } from './index'
 import { parseCompact } from './compact'
+import { uggItems } from './ugg'
 
 /**
  * Builds de OP.GG a través de su servidor MCP oficial y público
@@ -100,32 +102,41 @@ export class OpggProvider implements BuildProvider {
 
     const nums = (p?: Pick): number[] =>
       (p?.ids ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0)
-    // Build completa: los 3 objetos núcleo + el 4.º, 5.º y 6.º más jugados (6 con las botas).
-    // El resto de opciones de esas posiciones son los situacionales.
-    const boots = nums(d.boots)[0] ?? 0
-    const core = nums(d.core_items).filter((id) => id !== boots)
+    // Build completa: los 3 objetos núcleo de OP.GG y el resto de la build de U.GG (OP.GG casi
+    // no tiene datos del 4.º objeto en adelante). 5 objetos y botas; 7 y botas en ADC.
+    const target = buildSize(role)
+    const [ugg, itemList] = await Promise.all([
+      uggItems(championId, role),
+      this.lcu.get<Item[]>('/lol-game-data/assets/v1/items.json').catch(() => [] as Item[])
+    ])
+    const isBoots = bootsChecker(new Map(itemList.map((i) => [i.id, i])))
+    let boots = nums(d.boots)[0] ?? ugg?.order.find(isBoots) ?? 0
+    const core: number[] = []
+    const add = (id: number): void => {
+      if (core.length >= target || core.includes(id)) return
+      if (isBoots(id) || id === boots) {
+        boots ||= id
+        return
+      }
+      core.push(id)
+    }
+    nums(d.core_items).forEach(add)
+    ugg?.order.forEach(add)
     const slots = [d.fourth_items ?? [], d.fifth_items ?? [], d.sixth_items ?? []]
-    const options = slots.map((list) =>
+    const options = slots.flatMap((list) =>
       [...list].sort((a, b) => (b.play ?? 0) - (a.play ?? 0)).flatMap(nums)
     )
-    const target = boots ? 5 : 6
-    for (const list of options) {
-      const next = list.find((id) => !core.includes(id) && id !== boots)
-      if (next && core.length < target) core.push(next)
-    }
-    for (const id of options.flat())
-      if (core.length >= target) break
-      else if (!core.includes(id) && id !== boots) core.push(id)
-    const situational = options
-      .flat()
-      .filter((id, i, all) => !core.includes(id) && id !== boots && all.indexOf(id) === i)
+    options.forEach(add)
+    ugg?.situational.forEach(add)
+    const situational = [...(ugg?.situational ?? []), ...options]
+      .filter((id, i, all) => !core.includes(id) && !isBoots(id) && all.indexOf(id) === i)
       .slice(0, 6)
     const spells = nums(d.summoner_spells)
     const stats = d.summary?.average_stats
 
     return [
       {
-        source: this.name,
+        source: ugg ? 'OP.GG + U.GG' : this.name,
         sample: false,
         championId,
         role,

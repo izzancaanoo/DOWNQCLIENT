@@ -21,7 +21,7 @@ import { log, logFile } from './log'
 import { Updater } from './updater'
 import { Overlay } from './overlay'
 import { MediaBridge } from './media'
-import { championModel } from './models'
+import { championModel, gameFile, ModelPreloader } from './models'
 
 // Modo demo: `DOWNQ_MOCK=1` o argumento `--mock`. También se activa desde la UI.
 const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--mock')
@@ -34,6 +34,13 @@ const serf = new SerfService(lcu)
 const positions = new ChampionPositions(lcu)
 const updater = new Updater()
 const media = new MediaBridge()
+// Descarga de modelos 3D por adelantado; en pausa durante la partida.
+const preloader = new ModelPreloader(() =>
+  lcu
+    .get<string>('/lol-gameflow/v1/gameflow-phase')
+    .then((p) => ['GameStart', 'InProgress', 'Reconnect'].includes(p))
+    .catch(() => false)
+)
 const overlay = new Overlay(loadRenderer, join(__dirname, '../preload/index.js'))
 
 let mainWindow: BrowserWindow | null = null
@@ -191,6 +198,15 @@ function registerIpc(): void {
   ipcMain.on('models:prefetch', (_e, alias: unknown) => {
     if (typeof alias === 'string') void championModel(alias)
   })
+  ipcMain.handle('models:file', (_e, path: unknown) =>
+    typeof path === 'string' ? gameFile(path) : null
+  )
+  ipcMain.on('models:preload', (_e, on: unknown) => {
+    if (on) void preloader.start()
+    else preloader.stop()
+  })
+  ipcMain.handle('models:preload-state', () => preloader.state)
+  preloader.on('state', (st) => send('models:preload', st))
   media.on('state', (s: MediaState | null) => send('media:state', s))
 
   // Trae la ventana al frente (partida encontrada, te toca banear/elegir…).
@@ -237,14 +253,36 @@ app.commandLine.appendSwitch('enable-zero-copy')
 app.whenReady().then(() => {
   overlay.registerHotkey()
   log(`DownQ Client ${app.getVersion()} · ${process.platform} · demo=${startMock}`)
-  // Para diagnosticar tirones: ¿se está usando la GPU para componer y pintar?
-  const gpu = app.getGPUFeatureStatus()
-  log(
-    'gpu:',
-    `composición=${gpu.gpu_compositing}`,
-    `rasterizado=${gpu.rasterization}`,
-    `webgl=${gpu.webgl}`
-  )
+  // Para diagnosticar tirones: ¿se está usando la GPU para componer y pintar? Se mira cuando la
+  // GPU ya ha arrancado (al principio Chromium aún no lo sabe) y se apunta si su proceso se cae.
+  setTimeout(() => {
+    const gpu = app.getGPUFeatureStatus()
+    void app
+      .getGPUInfo('basic')
+      .then((info) => {
+        const dev = (
+          info as { gpuDevice?: { vendorId?: number; deviceId?: number; active?: boolean }[] }
+        ).gpuDevice
+        return (dev ?? [])
+          .map(
+            (d) => `${d.vendorId?.toString(16)}:${d.deviceId?.toString(16)}${d.active ? '*' : ''}`
+          )
+          .join(',')
+      })
+      .catch(() => '?')
+      .then((devices) =>
+        log(
+          'gpu:',
+          `composición=${gpu.gpu_compositing}`,
+          `rasterizado=${gpu.rasterization}`,
+          `webgl=${gpu.webgl}`,
+          `tarjetas=${devices}`
+        )
+      )
+  }, 8000)
+  app.on('child-process-gone', (_, d) => {
+    if (d.type === 'GPU') log('gpu: el proceso de la GPU se ha cerrado', d.reason, d.exitCode)
+  })
   electronApp.setAppUserModelId('gg.downq.client')
 
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))

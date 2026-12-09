@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { usePreload } from '@renderer/stores/preload'
 import { motion } from 'framer-motion'
 import type { UpdateStatus } from '@shared/types'
 import { previewMusic, STYLES } from '@renderer/lib/music'
@@ -17,6 +18,24 @@ function Section({ title, children }: { title: string; children: ReactNode }): R
         {children}
       </div>
     </section>
+  )
+}
+
+function PreloadProgress(): React.JSX.Element | null {
+  const st = usePreload((p) => p.state)
+  if (!st || !st.total) return null
+  const pct = Math.round((st.done / st.total) * 100)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
+        <div className="h-full rounded-full bg-gold" style={{ width: `${pct}%` }} />
+      </div>
+      <span className="font-ui text-xs text-muted">
+        {st.done >= st.total
+          ? `Todos los modelos descargados (${st.total})`
+          : `${st.done} de ${st.total} modelos · ${st.paused ? 'en pausa mientras juegas' : st.running ? 'descargando…' : 'parado'}`}
+      </span>
+    </div>
   )
 }
 
@@ -313,6 +332,16 @@ export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.E
             ]}
             onChange={(v) => s.set({ flashKey: v })}
           />
+        </Section>
+
+        <Section title="Rendimiento">
+          <Toggle
+            label="Descargar los modelos 3D por adelantado"
+            hint="Los de todos los campeones (≈1,4 GB, una sola vez), para que el baneo y los aspectos en 3D salgan al instante. Se para mientras juegas."
+            on={s.preloadModels}
+            onChange={(v) => s.set({ preloadModels: v })}
+          />
+          <PreloadProgress />
         </Section>
 
         <Section title="Overlay en partida">
