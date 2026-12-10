@@ -10,6 +10,7 @@ import {
   takenChampions,
   trustedIds
 } from '@renderer/lib/champSelect'
+import { useSettings } from '@renderer/stores/settings'
 import { sfx } from '@renderer/lib/sfx'
 import { queueName } from '@renderer/lib/queues'
 import { useChampSelect } from '@renderer/stores/champSelect'
@@ -124,6 +125,7 @@ export function ChampSelect(): React.JSX.Element {
   }, [burst])
 
   const endBurst = useCallback(() => setBurst(null), [])
+  const animations = useSettings((st) => st.animations)
 
   // Al marcar campeón para banear se descarga su modelo 3D, para que esté listo al pulsar.
   const banAlias = useGameData((st) =>
@@ -411,7 +413,7 @@ export function ChampSelect(): React.JSX.Element {
       </motion.div>
 
       <AnimatePresence>
-        {burst && (
+        {burst && animations && (
           <LockBurst
             key={burst.key}
             kind={burst.kind}

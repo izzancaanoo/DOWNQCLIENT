@@ -126,6 +126,7 @@ export const useLobby = create<LobbyStore>((set, get) => ({
     }
   },
   async createPractice() {
+    window.downq?.win.log('práctica', 'creando sala', get().lobby ? '(saliendo de la actual)' : '')
     // Si ya hay una sala (p. ej. de una cola), se sale primero: el cliente no deja crear otra.
     if (get().lobby) await lcu('DELETE', '/lol-lobby/v2/lobby').catch(() => {})
     const config = (teamSize: number, extra: Record<string, unknown> = {}): unknown => ({
@@ -150,8 +151,16 @@ export const useLobby = create<LobbyStore>((set, get) => ({
     let lastErr: unknown = null
     for (const [i, body] of variants.entries()) {
       try {
-        await lcu('POST', '/lol-lobby/v2/lobby', body)
-        if (i > 0) window.downq?.win.log('práctica', `creada con la variante ${i + 1}`)
+        const res = await lcu<{ gameConfig?: { gameMode?: string } } | null>(
+          'POST',
+          '/lol-lobby/v2/lobby',
+          body
+        )
+        window.downq?.win.log(
+          'práctica',
+          `sala creada (variante ${i + 1})`,
+          `modo=${res?.gameConfig?.gameMode ?? '?'}`
+        )
         return
       } catch (err) {
         lastErr = err

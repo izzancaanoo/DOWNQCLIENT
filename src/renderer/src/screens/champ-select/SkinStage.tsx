@@ -9,31 +9,36 @@ import {
   Scene,
   Vector3,
   WebGLRenderer,
+  type AnimationClip,
   type Material,
   type Mesh,
   type Object3D,
   type Texture
 } from 'three'
-import { hasWebGL, loadChampModel } from '@renderer/lib/champModel'
+import { hasWebGL, loadChampModel, pickIdle } from '@renderer/lib/champModel'
+import { useSettings } from '@renderer/stores/settings'
 import { loadSkinModel } from '@renderer/lib/skinModel'
 
 type Loaded = { root: Object3D; mixer?: AnimationMixer }
 
-/** Carga el aspecto: el base con su modelo animado; el resto, con su malla y texturas. */
+/** Carga el aspecto: el base con su modelo; el resto, con su malla y texturas sobre los huesos del base. */
 async function loadLook(alias: string, skinId: number): Promise<Loaded> {
+  let root: Object3D
+  let animations: AnimationClip[]
   if (skinId % 1000 === 0) {
     const gltf = await loadChampModel(alias, 20_000)
-    if (gltf) {
-      const mixer = new AnimationMixer(gltf.scene)
-      const idle =
-        gltf.animations.find((c) => /^idle1$/i.test(c.name)) ??
-        gltf.animations.find((c) => /^idle/i.test(c.name))
-      if (idle) mixer.clipAction(idle).setLoop(LoopRepeat, Infinity).play()
-      mixer.update(0)
-      return { root: gltf.scene, mixer }
-    }
+    if (!gltf) throw new Error('sin modelo base')
+    root = gltf.scene
+    animations = gltf.animations
+  } else {
+    ;({ root, animations } = await loadSkinModel(alias, skinId))
   }
-  return { root: await loadSkinModel(alias, skinId) }
+  if (!animations.length) return { root }
+  const mixer = new AnimationMixer(root)
+  const idle = pickIdle(animations)
+  if (idle) mixer.clipAction(idle).setLoop(LoopRepeat, Infinity).play()
+  mixer.update(0)
+  return { root, mixer }
 }
 
 function dispose(root: Object3D): void {
@@ -72,7 +77,9 @@ export function SkinStage({
     status: 'loading'
   })
   const key = `${alias}:${skinId}`
-  const gl = hasWebGL()
+  // Sin WebGL o con las animaciones desactivadas: el splash del aspecto, quieto.
+  const animations = useSettings((st) => st.animations)
+  const gl = hasWebGL() && animations
   const status = !gl ? 'error' : state.key === key ? state.status : 'loading'
   const drag = useRef({ active: false, x: 0, angle: 0, velocity: 0 })
 
@@ -200,7 +207,9 @@ export function SkinStage({
         <span className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 animate-spin rounded-full border-2 border-gold border-t-transparent" />
       )}
       {/* Pedestal */}
-      <div className="pointer-events-none absolute bottom-[6%] left-1/2 h-10 w-[46%] -translate-x-1/2 rounded-[50%] border border-gold/40 bg-[radial-gradient(closest-side,rgb(226_182_92/0.35),transparent)]" />
+      {status !== 'error' && (
+        <div className="pointer-events-none absolute bottom-[6%] left-1/2 h-10 w-[46%] -translate-x-1/2 rounded-[50%] border border-gold/40 bg-[radial-gradient(closest-side,rgb(226_182_92/0.35),transparent)]" />
+      )}
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${status === 'ready' ? 'opacity-100' : 'opacity-0'} ${locked ? 'grayscale' : ''}`}

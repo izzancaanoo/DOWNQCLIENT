@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { friendlyLcuMessage } from '@renderer/lib/lcu'
 
 export type ToastKind = 'info' | 'success' | 'error'
 
@@ -35,11 +36,16 @@ const NOISE =
   /permission|not (the )?(party )?leader|joined_room|left_room|(join|left|leave)[ _-]?(group|room)/i
 
 export const toastError = (err: unknown): void => {
-  const text = err instanceof Error ? err.message : String(err)
+  // Los errores del proceso principal llegan con «Error invoking remote method '…': Error: » delante.
+  const raw = (err instanceof Error ? err.message : String(err)).replace(
+    /^Error invoking remote method '[^']*': (?:\w*Error: )?/,
+    ''
+  )
   const status = (err as { status?: number })?.status
-  if (status === 403 || NOISE.test(text)) {
+  const text = friendlyLcuMessage(raw, status)
+  if (status === 403 || NOISE.test(raw)) {
     // No se enseña, pero queda en el registro por si hace falta.
-    window.downq?.win.log('aviso oculto', status ?? '', text)
+    window.downq?.win.log('aviso oculto', status ?? '', raw)
     return
   }
   toast(text, 'error')

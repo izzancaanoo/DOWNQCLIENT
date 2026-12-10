@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { MotionGlobalConfig } from 'framer-motion'
 import type { MusicLink } from '@shared/types'
 
 export type MusicStyle = 'epica' | 'lofi' | 'synthwave'
@@ -54,6 +55,8 @@ export interface Settings {
   musicLink: MusicLink | null
   /** callar la música del cliente mientras suena la tuya */
   pauseOwnMusic: boolean
+  /** animaciones y efectos de la interfaz (desactivadas: todo aparece al instante y quieto) */
+  animations: boolean
   /** descargar por adelantado los modelos 3D (baneo y aspectos) para que carguen al instante */
   preloadModels: boolean
   /** overlay durante la partida */
@@ -78,6 +81,7 @@ const DEFAULTS: Settings = {
   flashKey: 'auto',
   musicLink: null,
   pauseOwnMusic: true,
+  animations: true,
   preloadModels: true,
   overlayOn: false,
   overlayOpacity: 0.9,
@@ -144,3 +148,15 @@ export function setWidget(id: OverlayWidget, patch: Partial<WidgetPlace>): void 
   const s = useSettings.getState()
   s.set({ overlayWidgets: { ...s.overlayWidgets, [id]: { ...s.overlayWidgets[id], ...patch } } })
 }
+
+/** Sin animaciones: framer-motion salta al estado final y el CSS no anima ni hace transiciones. */
+export const animationsOn = (): boolean => useSettings.getState().animations
+
+function applyAnimations(on: boolean): void {
+  MotionGlobalConfig.skipAnimations = !on
+  document.documentElement.classList.toggle('no-anim', !on)
+}
+applyAnimations(animationsOn())
+useSettings.subscribe((st, prev) => {
+  if (st.animations !== prev.animations) applyAnimations(st.animations)
+})

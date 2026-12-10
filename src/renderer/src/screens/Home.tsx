@@ -46,7 +46,7 @@ export function Home(): React.JSX.Element {
 
   return (
     <motion.div
-      className="mx-auto flex h-full max-w-6xl flex-col gap-5 overflow-y-auto [&>*]:shrink-0 px-10 py-8"
+      className="mx-auto flex h-full max-w-6xl flex-col gap-4 overflow-y-auto [&>*]:shrink-0 px-10 py-6"
       variants={stagger(0.08)}
       initial="hidden"
       animate="show"
@@ -54,7 +54,7 @@ export function Home(): React.JSX.Element {
       {/* Héroe */}
       <motion.section
         variants={fadeUp}
-        className="relative flex min-h-[260px] items-end justify-between gap-8 overflow-hidden rounded-[22px] border border-line p-9"
+        className="relative flex min-h-[240px] items-end justify-between gap-8 overflow-hidden rounded-[22px] border border-line p-8"
       >
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(7_10_18/0.92)_10%,rgb(7_10_18/0.5)_55%,transparent)]" />
         <div className="relative">
@@ -82,7 +82,7 @@ export function Home(): React.JSX.Element {
               </>
             )}
           </div>
-          <div className="mt-7 flex items-center gap-4">
+          <div className="mt-6 flex items-center gap-4">
             <Button variant="hextech" size="xl" onClick={() => go('play')}>
               ▶&nbsp; Jugar
             </Button>
@@ -113,7 +113,7 @@ export function Home(): React.JSX.Element {
         )}
       </motion.section>
 
-      <div className="grid grid-cols-[1.1fr_1fr_1fr] gap-5">
+      <div className="grid grid-cols-[1.1fr_1fr_1fr] gap-4">
         {/* Rango */}
         <motion.div variants={fadeUp}>
           <TiltCard

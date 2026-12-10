@@ -22,6 +22,8 @@ import { Updater } from './updater'
 import { Overlay } from './overlay'
 import { MediaBridge } from './media'
 import { championModel, gameFile, ModelPreloader } from './models'
+import { applyZoom, initialSize, placeWindow, setWindowSize, sizeInfo } from './windowSize'
+import type { WindowSizeId } from '../shared/windowSizes'
 
 // Modo demo: `DOWNQ_MOCK=1` o argumento `--mock`. También se activa desde la UI.
 const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--mock')
@@ -69,11 +71,18 @@ function loadRenderer(w: BrowserWindow, hash = ''): void {
 }
 
 function createWindow(): void {
+  // Tamaño fijo (se elige entre tres en Ajustes): así la interfaz nunca se descuadra.
+  const size = initialSize()
   mainWindow = new BrowserWindow({
-    width: 1366,
-    height: 800,
-    minWidth: 1180,
-    minHeight: 700,
+    ...size,
+    useContentSize: true,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    minWidth: size.width,
+    minHeight: size.height,
+    maxWidth: size.width,
+    maxHeight: size.height,
     show: false,
     frame: false,
     backgroundColor: '#070a12',
@@ -87,7 +96,12 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('ready-to-show', () => {
+    if (!mainWindow) return
+    placeWindow(mainWindow)
+    mainWindow.show()
+  })
+  mainWindow.webContents.on('did-finish-load', () => mainWindow && applyZoom(mainWindow))
   mainWindow.on('focus', () => mainWindow?.flashFrame(false))
   mainWindow.on('closed', () => {
     mainWindow = null
@@ -169,11 +183,10 @@ function registerIpc(): void {
   updater.start()
 
   ipcMain.on('win:minimize', () => mainWindow?.minimize())
-  ipcMain.on('win:maximize', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMaximized()) mainWindow.unmaximize()
-    else mainWindow.maximize()
-  })
+  ipcMain.handle('win:size', () => sizeInfo(mainWindow))
+  ipcMain.handle('win:set-size', (_e, id: WindowSizeId) =>
+    mainWindow ? setWindowSize(mainWindow, id) : sizeInfo(null)
+  )
   ipcMain.on('win:close', () => mainWindow?.close())
   ipcMain.on('overlay:game', (_e, visible: boolean) => overlay.setGame(Boolean(visible)))
   ipcMain.on('overlay:edit', (_e, on: boolean) => overlay.setEditing(Boolean(on)))

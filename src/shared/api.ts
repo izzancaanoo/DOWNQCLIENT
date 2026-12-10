@@ -1,3 +1,4 @@
+import type { WindowSizeId, WindowSizeInfo } from './windowSizes'
 import type {
   BuildsResult,
   ChampionPositionsResult,
@@ -110,7 +111,9 @@ export interface DownqApi {
   }
   win: {
     minimize(): void
-    toggleMaximize(): void
+    /** Tamaño de la ventana (uno de tres fijos) y los que caben en la pantalla. */
+    size(): Promise<WindowSizeInfo>
+    setSize(id: WindowSizeId): Promise<WindowSizeInfo>
     close(): void
     /** Muestra el archivo de registro en el explorador. */
     openLog(): void

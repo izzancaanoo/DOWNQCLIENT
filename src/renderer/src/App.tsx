@@ -9,6 +9,7 @@ import { useSocial } from './stores/social'
 import { useProfile } from './stores/profile'
 import { useGame } from './stores/game'
 import { useUi } from './stores/ui'
+import { useSettings } from './stores/settings'
 import { Intro } from './components/brand/Intro'
 import { Ambient } from './components/fx/Ambient'
 import { TitleBar } from './components/shell/TitleBar'
@@ -43,7 +44,8 @@ const page = {
 }
 
 export default function App(): React.JSX.Element {
-  const [intro, setIntro] = useState(true)
+  // Sin animaciones tampoco hay intro.
+  const [intro, setIntro] = useState(() => useSettings.getState().animations)
   const { status, phase, init } = useLcu()
   const { route, go, backdrop } = useUi()
   const endIntro = useCallback(() => setIntro(false), [])

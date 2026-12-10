@@ -127,7 +127,6 @@
   mask-image: radial-gradient(ellipse at 50% 30%, black 10%, transparent 75%);
 }
 
-
 /* ───────────────────────── Efectos ───────────────────────── */
 
 @property --dq-angle {
@@ -329,4 +328,13 @@
 }
 .dq-volume:focus {
   outline: none;
+}
+
+/* Ajustes → «Animaciones» desactivadas: nada se mueve, todo aparece ya en su sitio. */
+.no-anim *,
+.no-anim *::before,
+.no-anim *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
 }

@@ -13,10 +13,6 @@ function parseModel(data: Uint8Array): Promise<GLTF> {
   )
 }
 
-/**
- * El modelo 3D del campeón, o null si no llega a tiempo (sin red, primera vez con un
- * campeón grande…): entonces se usa la animación plana.
- */
 let webgl: boolean | null = null
 
 /**
@@ -37,6 +33,27 @@ export function hasWebGL(): boolean {
   return webgl
 }
 
+/**
+ * La animación de reposo «de verdad» (Idle1, Idle1_Base…), no las de entrada o salida del
+ * reposo (Idle_In, Idle_to_Run…) ni las de un hechizo, que quedan raras en bucle.
+ */
+export function pickIdle<T extends { name: string }>(clips: T[]): T | undefined {
+  const bad =
+    /(^|_)(in|out)\d*($|_)|idlein|to_?idle|toidle|2idle|_to_|turn|haste|spell|attack|crit|rlauncher/i
+  const clean = clips.filter((c) => /idle/i.test(c.name) && !bad.test(c.name))
+  return (
+    clean.find((c) => /^idle_?1(_base|_raw)?$/i.test(c.name)) ??
+    clean.find((c) => /^idle_?\d?(_base|_raw)?$/i.test(c.name)) ??
+    clean.find((c) => /idle_?1/i.test(c.name)) ??
+    clean[0] ??
+    clips.find((c) => /idle/i.test(c.name))
+  )
+}
+
+/**
+ * El modelo 3D del campeón, o null si no llega a tiempo (sin red, primera vez con un
+ * campeón grande…): entonces se usa la animación plana.
+ */
 export async function loadChampModel(alias: string, timeoutMs: number): Promise<GLTF | null> {
   const api = window.downq?.models
   if (!api || !alias || !hasWebGL()) return null

@@ -44,7 +44,7 @@ export function Sidebar(): React.JSX.Element {
 
   const ddqActive = route === 'ddq'
   return (
-    <nav className="relative z-10 flex w-[92px] shrink-0 flex-col items-center gap-1 border-r border-line-soft bg-ink/80 py-4">
+    <nav className="relative z-10 flex w-[92px] shrink-0 flex-col items-center gap-1 border-r border-line-soft bg-ink/80 py-3">
       {/* Pestaña del torneo, destacada */}
       <motion.button
         onClick={() => {
@@ -95,7 +95,7 @@ export function Sidebar(): React.JSX.Element {
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: 0.05 * i, duration: 0.4 }}
-            className={`group relative flex w-[74px] flex-col items-center gap-1 rounded-xl py-2.5 transition-colors ${
+            className={`group relative flex w-[74px] flex-col items-center gap-1 rounded-xl py-2 transition-colors ${
               active ? 'text-gold-hi' : 'text-muted hover:text-fg'
             }`}
             whileTap={{ scale: 0.92 }}
@@ -162,19 +162,17 @@ export function Sidebar(): React.JSX.Element {
           onClick={() => go('profile')}
           whileHover={{ scale: 1.06 }}
           className="flex flex-col items-center gap-1.5"
+          title={summoner.gameName}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4 }}
         >
           <Avatar
             icon={summoner.profileIconId}
-            size={44}
+            size={42}
             progress={summoner.percentCompleteForNextLevel ?? 0}
             status={me?.availability ?? 'chat'}
           />
-          <span className="max-w-[80px] truncate font-ui text-[10px] font-semibold text-fg/80">
-            {summoner.gameName}
-          </span>
         </motion.button>
       )}
     </nav>

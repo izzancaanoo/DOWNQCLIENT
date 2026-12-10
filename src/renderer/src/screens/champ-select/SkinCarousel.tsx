@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChampSelectPlayer } from '@shared/types'
 import { asset, champSplash, champTile } from '@renderer/lib/lcu'
@@ -51,6 +51,14 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
     for (const id of [nextId, prevId]) if (id) void prefetchSkin(alias, id).catch(() => {})
   }, [alias, prevId, nextId])
 
+  // La miniatura del aspecto elegido siempre a la vista en la tira.
+  const stripRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    stripRef.current
+      ?.querySelector(`[data-i="${focus}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
+  }, [focus])
+
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
       if (e.target instanceof HTMLInputElement) return
@@ -81,6 +89,30 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
 
   return (
     <div className="relative flex h-full min-h-0 flex-col items-center">
+      {/* Nombre y estado, encima del modelo (sin taparlo) */}
+      <div className="flex h-9 w-full shrink-0 items-center justify-center gap-2 px-12">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={focused?.id}
+            className="truncate font-display text-xl font-bold text-gold-hi"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+          >
+            {focused?.name}
+          </motion.div>
+        </AnimatePresence>
+        {focused && me.selectedSkinId === focused.id && (
+          <span className="shrink-0 rounded-full bg-gold px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider text-ink">
+            ✓ Equipado
+          </span>
+        )}
+        {focused && !focused.unlocked && (
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-ink/80 px-2 py-0.5 font-ui text-[10px] uppercase tracking-wider text-muted">
+            <IconLock className="h-3 w-3" /> No lo tienes
+          </span>
+        )}
+      </div>
       <div
         className="relative min-h-0 w-full flex-1 overflow-hidden rounded-xl"
         onWheel={(e) => move(focus + (e.deltaY > 0 || e.deltaX > 0 ? 1 : -1))}
@@ -97,30 +129,6 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
             locked={!focused.unlocked}
           />
         )}
-        {/* Nombre y estado */}
-        <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center gap-1">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={focused?.id}
-              className="font-display text-xl font-bold text-gold-hi drop-shadow-[0_2px_8px_rgb(0_0_0/0.8)]"
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-            >
-              {focused?.name}
-            </motion.div>
-          </AnimatePresence>
-          {focused && me.selectedSkinId === focused.id && (
-            <span className="rounded-full bg-gold px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider text-ink">
-              ✓ Equipado
-            </span>
-          )}
-          {focused && !focused.unlocked && (
-            <span className="flex items-center gap-1 rounded-full bg-ink/80 px-2 py-1 font-ui text-[10px] uppercase tracking-wider text-muted">
-              <IconLock className="h-3.5 w-3.5" /> No lo tienes
-            </span>
-          )}
-        </div>
         <button
           onClick={() => move(focus - 1)}
           className="absolute left-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-ink/70 text-gold-hi hover:border-gold"
@@ -136,10 +144,14 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
       </div>
 
       {/* Tira de aspectos para saltar directamente */}
-      <div className="flex max-w-full shrink-0 gap-1.5 overflow-x-auto px-2 pt-2">
+      <div
+        ref={stripRef}
+        className="flex max-w-full shrink-0 gap-1.5 overflow-x-auto px-2 pb-1 pt-2 [scrollbar-width:none]"
+      >
         {skins.map((sk, i) => (
           <button
             key={sk.id}
+            data-i={i}
             title={sk.name}
             onClick={() => move(i)}
             className={`h-9 w-9 shrink-0 overflow-hidden rounded-lg border-2 transition-transform hover:scale-110 ${i === focus ? 'border-gold' : 'border-transparent opacity-60'}`}
@@ -155,7 +167,7 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
         ))}
       </div>
 
-      <div className="flex h-16 shrink-0 flex-col items-center justify-center gap-2">
+      <div className="flex h-14 shrink-0 flex-col items-center justify-center gap-1.5">
         <AnimatePresence mode="wait">
           <motion.div
             key={focused?.id}

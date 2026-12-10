@@ -9,6 +9,7 @@ import { Modal } from '../ui/Modal'
 import { ServiceLogo } from './MediaPlayer'
 import { MUSIC_SERVICES } from '@renderer/lib/musicServices'
 import type { MusicLink } from '@shared/types'
+import { WINDOW_SIZES, type WindowSizeInfo } from '@shared/windowSizes'
 
 function Section({ title, children }: { title: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -18,6 +19,57 @@ function Section({ title, children }: { title: string; children: ReactNode }): R
         {children}
       </div>
     </section>
+  )
+}
+
+/** Tres tamaños fijos de ventana (la interfaz se amplía entera, así nunca se descuadra). */
+function WindowSizePicker(): React.JSX.Element {
+  const [info, setInfo] = useState<WindowSizeInfo | null>(null)
+  useEffect(() => {
+    void window.downq.win.size().then(setInfo)
+  }, [])
+  return (
+    <div className="flex flex-col gap-2">
+      <span>
+        <span className="block font-ui text-sm text-fg">Tamaño de la ventana</span>
+        <span className="block font-ui text-xs text-muted">
+          Todo se ve igual en los tres, solo más grande.
+        </span>
+      </span>
+      <div className="grid grid-cols-3 gap-3">
+        {WINDOW_SIZES.map((sz) => {
+          const chosen = info?.current === sz.id
+          const fits = !info || info.fits.includes(sz.id)
+          return (
+            <button
+              key={sz.id}
+              disabled={!fits || chosen}
+              onClick={() => {
+                sfx.select()
+                void window.downq.win.setSize(sz.id).then(setInfo)
+              }}
+              title={fits ? undefined : 'No cabe en tu pantalla'}
+              className={`flex flex-col items-center gap-1 rounded-xl border px-3 py-3 transition-colors ${chosen ? 'border-gold bg-gold/10' : fits ? 'border-line-soft hover:border-gold/50' : 'cursor-not-allowed border-line-soft opacity-40'}`}
+            >
+              <span className="flex h-6 items-end">
+                <span
+                  className="rounded-[3px] border border-current text-muted"
+                  style={{ width: sz.width / 48, height: sz.height / 48 }}
+                />
+              </span>
+              <span
+                className={`font-display text-base font-bold ${chosen ? 'text-gold-hi' : 'text-fg'}`}
+              >
+                {sz.label}
+              </span>
+              <span className="font-ui text-[11px] text-muted">
+                {fits ? `${sz.width} × ${sz.height}` : 'No cabe en tu pantalla'}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -176,6 +228,16 @@ export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.E
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
+        <Section title="Pantalla">
+          <WindowSizePicker />
+          <Toggle
+            label="Animaciones"
+            hint="Desactívalas para que todo aparezca al instante y quieto: sin partículas, transiciones, efectos al fijar o banear ni aspectos en 3D."
+            on={s.animations}
+            onChange={(v) => s.set({ animations: v })}
+          />
+        </Section>
+
         <Section title="Música">
           <Toggle
             label="Música en la cola y la selección"

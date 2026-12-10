@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useSettings } from '@renderer/stores/settings'
 
 interface Props {
   /** partículas por cada 100.000 px² */
@@ -21,12 +22,17 @@ interface P {
 }
 
 /** Ascuas doradas y chispas hextech que flotan hacia arriba (canvas). */
-export function Particles({ density = 4, className = '', arc = 0.25 }: Props): React.JSX.Element {
+export function Particles({
+  density = 4,
+  className = '',
+  arc = 0.25
+}: Props): React.JSX.Element | null {
   const ref = useRef<HTMLCanvasElement>(null)
+  const on = useSettings((st) => st.animations)
 
   useEffect(() => {
     const canvas = ref.current
-    if (!canvas) return
+    if (!canvas || !on) return
     const g = canvas.getContext('2d')
     if (!g) return
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -122,8 +128,9 @@ export function Particles({ density = 4, className = '', arc = 0.25 }: Props): R
       cancelAnimationFrame(raf)
       ro.disconnect()
     }
-  }, [density, arc])
+  }, [density, arc, on])
 
+  if (!on) return null
   return (
     <canvas
       ref={ref}

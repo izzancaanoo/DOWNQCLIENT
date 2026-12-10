@@ -163,12 +163,12 @@ function Bans({
     : Array.from({ length: 5 }, () => ({ championId: 0, pending: true, hidden: false }))
   return (
     <div
-      className={`flex gap-1.5 [perspective:600px] ${align === 'right' ? 'flex-row-reverse' : ''}`}
+      className={`flex gap-1 [perspective:600px] ${align === 'right' ? 'flex-row-reverse' : ''}`}
     >
       {slots.map((b, i) => (
         <motion.div
           key={i}
-          className={`relative h-11 w-11 overflow-hidden rounded-lg border ${
+          className={`relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border ${
             b.championId && !b.pending
               ? 'border-loss/60'
               : b.hidden
@@ -280,13 +280,13 @@ export function PhaseHeader({
   const mine = activeSide(session) === 'me'
   const hidden = bansHidden(session)
   return (
-    <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-6 px-6 pt-3">
+    <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-5 px-6 pt-3">
       <div className="flex flex-col gap-1.5">
         <span className="ui-label text-arc">Tu equipo · Baneos</span>
         <Bans bans={teamBans(session, true)} align="left" enemy={false} />
       </div>
 
-      <div className="flex items-center gap-5">
+      <div className="flex items-center gap-4">
         <div className="w-[300px] text-right">
           <AnimatePresence mode="wait">
             <motion.div
@@ -297,7 +297,7 @@ export function PhaseHeader({
               transition={{ duration: 0.35 }}
             >
               <h1
-                className={`font-display text-2xl font-bold leading-tight tracking-[0.04em] ${mine ? 'text-shimmer' : 'text-fg'}`}
+                className={`truncate font-display text-[20px] font-bold leading-tight tracking-[0.02em] ${mine ? 'text-shimmer' : 'text-fg'}`}
               >
                 {title}
               </h1>
@@ -310,7 +310,7 @@ export function PhaseHeader({
           </AnimatePresence>
         </div>
         <Timer left={left} total={total} urgent={left > 0 && left < 10_000} mine={mine} />
-        <div className="w-[260px]">
+        <div className="w-[220px]">
           <DraftProgress session={session} />
         </div>
       </div>

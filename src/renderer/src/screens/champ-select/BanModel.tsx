@@ -18,7 +18,7 @@ import {
   type Texture
 } from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { BAN_HIT } from '@renderer/lib/champModel'
+import { BAN_HIT, pickIdle } from '@renderer/lib/champModel'
 
 const find = (clips: AnimationClip[], ...patterns: RegExp[]): AnimationClip | undefined => {
   for (const re of patterns) {
@@ -85,8 +85,8 @@ export function BanModel({ gltf }: { gltf: GLTF }): React.JSX.Element {
     const model = gltf.scene
     const clips = gltf.animations
     const mixer = new AnimationMixer(model)
-    const intro = find(clips, /^taunt/i, /^laugh/i, /^joke/i, /^dance_?in/i, /^idle1$/i, /^idle/i)
-    const idle = find(clips, /^idle1$/i, /^idle/i)
+    const idle = pickIdle(clips)
+    const intro = find(clips, /^taunt/i, /^laugh/i, /^joke/i) ?? idle
     const death = find(clips, /^death$/i, /^death/i)
     let current: AnimationAction | null = null
     const play = (clip: AnimationClip | undefined, once: boolean, fade = 0.2): void => {

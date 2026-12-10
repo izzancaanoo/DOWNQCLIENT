@@ -10,7 +10,7 @@ import { useLcu } from '@renderer/stores/lcu'
 import { useLobby } from '@renderer/stores/lobby'
 import { useUi } from '@renderer/stores/ui'
 import { Crest } from '../brand/Crest'
-import { IconClose, IconMinus, IconSquare } from '../icons'
+import { IconClose, IconMinus } from '../icons'
 
 function StatusPill(): React.JSX.Element {
   const status = useLcu((s) => s.status)
@@ -219,9 +219,6 @@ export function TitleBar(): React.JSX.Element {
         <div className="ml-1 flex">
           <button className={winBtn} onClick={api.win.minimize} aria-label="Minimizar">
             <IconMinus className="h-4 w-4" />
-          </button>
-          <button className={winBtn} onClick={api.win.toggleMaximize} aria-label="Maximizar">
-            <IconSquare className="h-3.5 w-3.5" />
           </button>
           <button
             className={`${winBtn} hover:!bg-loss/80 hover:!text-white`}
