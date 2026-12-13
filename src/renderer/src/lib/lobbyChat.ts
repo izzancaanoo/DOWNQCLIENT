@@ -21,7 +21,7 @@ export function messageAuthor(m: ChatMessage, members: LobbyMember[]): LobbyMemb
   return members.find(
     (x) =>
       (m.fromSummonerId && x.summonerId === m.fromSummonerId) ||
-      (!!x.puuid && m.fromId.startsWith(x.puuid))
+      (!!x.puuid && !!m.fromId && m.fromId.startsWith(x.puuid))
   )
 }
 
@@ -58,7 +58,10 @@ export function useLobbyChat(members: LobbyMember[], mySummonerId?: number): Lob
     if (!cid) return
     let alive = true
     lcuGet<ChatMessage[]>(`/lol-chat/v1/conversations/${enc(cid)}/messages`).then(
-      (list) => alive && Array.isArray(list) && setMessages(list),
+      (list) =>
+        alive &&
+        Array.isArray(list) &&
+        setMessages(list.filter((x) => x && typeof x.id === 'string')),
       () => {}
     )
     const off = onLcuEvent<ChatMessage>('/lol-chat/v1/conversations/', (e) => {
@@ -68,7 +71,7 @@ export function useLobbyChat(members: LobbyMember[], mySummonerId?: number): Lob
         return
       }
       const m = /^\/lol-chat\/v1\/conversations\/([^/]+)\/messages\/[^/]+$/.exec(e.uri)
-      if (!m || decodeURIComponent(m[1]) !== cid || e.eventType !== 'Create' || !e.data) return
+      if (!m || decodeURIComponent(m[1]) !== cid || e.eventType !== 'Create' || !e.data?.id) return
       const msg = e.data
       setMessages((list) => (list.some((x) => x.id === msg.id) ? list : [...list, msg]))
     })

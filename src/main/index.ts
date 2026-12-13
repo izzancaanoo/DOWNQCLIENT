@@ -22,8 +22,18 @@ import { Updater } from './updater'
 import { Overlay } from './overlay'
 import { MediaBridge } from './media'
 import { championModel, gameFile, ModelPreloader } from './models'
+import { gameSkeleton } from './wad'
 import { applyZoom, initialSize, placeWindow, setWindowSize, sizeInfo } from './windowSize'
 import type { WindowSizeId } from '../shared/windowSizes'
+
+// Un fallo suelto en segundo plano (un evento raro del cliente de LoL, una descarga cortada…)
+// no debe tumbar la app con el diálogo de error de Electron: se apunta con su pila y se sigue.
+const stack = (e: unknown): string =>
+  e instanceof Error
+    ? `${e.message} | ${(e.stack ?? '').split('\n').slice(1, 6).join(' | ')}`
+    : String(e)
+process.on('uncaughtException', (e) => log('error interno', stack(e)))
+process.on('unhandledRejection', (e) => log('promesa interna rechazada', stack(e)))
 
 // Modo demo: `DOWNQ_MOCK=1` o argumento `--mock`. También se activa desde la UI.
 const startMock = process.env['DOWNQ_MOCK'] === '1' || process.argv.includes('--mock')
@@ -102,6 +112,22 @@ function createWindow(): void {
     mainWindow.show()
   })
   mainWindow.webContents.on('did-finish-load', () => mainWindow && applyZoom(mainWindow))
+  // Si la interfaz se cae (memoria, GPU…), se apunta y se vuelve a cargar sola en vez de
+  // dejar la ventana en blanco. Si se cae en bucle, se deja de recargar para no empeorarlo.
+  let crashes: number[] = []
+  mainWindow.webContents.on('render-process-gone', (_, d) => {
+    log('ui caída', d.reason, `exit=${d.exitCode}`)
+    const now = Date.now()
+    crashes = [...crashes.filter((t) => now - t < 60_000), now]
+    if (d.reason === 'clean-exit' || !mainWindow || crashes.length > 3) return
+    setTimeout(() => mainWindow && !mainWindow.isDestroyed() && loadRenderer(mainWindow), 500)
+  })
+  mainWindow.on('unresponsive', () => log('ui no responde'))
+  mainWindow.on('responsive', () => log('ui responde de nuevo'))
+  mainWindow.webContents.on('console-message', (e) => {
+    if (e.level === 'error')
+      log('consola', e.message.slice(0, 300), `${e.sourceId}:${e.lineNumber}`)
+  })
   mainWindow.on('focus', () => mainWindow?.flashFrame(false))
   mainWindow.on('closed', () => {
     mainWindow = null
@@ -213,6 +239,11 @@ function registerIpc(): void {
   })
   ipcMain.handle('models:file', (_e, path: unknown) =>
     typeof path === 'string' ? gameFile(path) : null
+  )
+  ipcMain.handle('models:skeleton', (_e, alias: unknown, path: unknown) =>
+    typeof alias === 'string' && typeof path === 'string'
+      ? gameSkeleton(alias, path).catch(() => null)
+      : null
   )
   ipcMain.on('models:preload', (_e, on: unknown) => {
     if (on) void preloader.start()

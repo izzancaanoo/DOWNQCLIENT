@@ -24,9 +24,17 @@ export function parseLockfile(content: string): Credentials | null {
   return { pid: Number(pid), port: portNum, password }
 }
 
+/** Carpeta de instalación de LoL (la del lockfile que funcionó o la del proceso). */
+let lockfileDir: string | null = null
+export function leagueInstallDir(): string | null {
+  return knownInstallDir ?? lockfileDir
+}
+
 async function fromLockfile(dir: string): Promise<Credentials | null> {
   try {
-    return parseLockfile(await readFile(join(dir, 'lockfile'), 'utf8'))
+    const creds = parseLockfile(await readFile(join(dir, 'lockfile'), 'utf8'))
+    if (creds) lockfileDir = dir
+    return creds
   } catch {
     return null
   }

@@ -198,7 +198,7 @@ function Chat({ friend }: { friend: Friend }): React.JSX.Element {
   const canInvite =
     lobby &&
     friend.availability === 'chat' &&
-    !lobby.members.some((m) => m.summonerId === friend.summonerId)
+    !(lobby.members ?? []).some((m) => m.summonerId === friend.summonerId)
 
   return (
     <motion.div

@@ -91,7 +91,7 @@ export function CustomGames(): React.JSX.Element {
             Actualizar
           </Button>
         </div>
-        <div className="mt-4 grid grid-cols-[1fr_120px_110px_100px] px-3 ui-label text-[10px] text-muted">
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_120px_110px_100px] gap-x-3 px-3 ui-label text-[10px] text-muted">
           <span>Sala</span>
           <span>Organizador</span>
           <span>Jugadores</span>
@@ -107,9 +107,9 @@ export function CustomGames(): React.JSX.Element {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 16 }}
                 transition={{ delay: i * 0.04 }}
-                className="shine group grid shrink-0 grid-cols-[1fr_120px_110px_100px] items-center rounded-xl border border-transparent bg-white/[0.025] px-3 py-3 transition-colors hover:border-gold/30 hover:bg-gold/[0.05]"
+                className="shine group grid shrink-0 grid-cols-[minmax(0,1fr)_120px_110px_100px] gap-x-3 items-center rounded-xl border border-transparent bg-white/[0.025] px-3 py-3 transition-colors hover:border-gold/30 hover:bg-gold/[0.05]"
               >
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2" title={g.lobbyName}>
                   {g.hasPassword && <IconLock className="h-4 w-4 shrink-0 text-gold" />}
                   <span className="truncate font-ui text-sm font-semibold">{g.lobbyName}</span>
                 </span>

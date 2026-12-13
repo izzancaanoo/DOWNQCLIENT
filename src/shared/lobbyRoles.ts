@@ -14,7 +14,8 @@ export function roleMessage(role: CustomRole): string {
 }
 
 /** El rol anunciado en un mensaje, o null si no es un anuncio de rol. */
-export function parseRoleMessage(body: string): CustomRole | null {
+export function parseRoleMessage(body: string | undefined | null): CustomRole | null {
+  if (typeof body !== 'string') return null
   const t = body.trim()
   if (!t.startsWith(TAG)) return null
   const r = t.slice(TAG.length).trim().toLowerCase()

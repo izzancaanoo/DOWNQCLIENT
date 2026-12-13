@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { LobbyMember } from '@shared/types'
 import { describeCustom } from '@shared/customGame'
 import { CUSTOM_ROLES, type CustomRole } from '@shared/lobbyRoles'
-import { champSplash, lcu } from '@renderer/lib/lcu'
+import { champSplash, lcu, lcuGet } from '@renderer/lib/lcu'
 import { useLobbyChat } from '@renderer/lib/lobbyChat'
 import { useLobby } from '@renderer/stores/lobby'
 import { useLcu } from '@renderer/stores/lcu'
@@ -32,7 +32,7 @@ function RolePicker({
   mirrored: boolean
 }): React.JSX.Element {
   return (
-    <div className={`flex gap-1 ${mirrored ? 'flex-row-reverse' : ''}`}>
+    <div className={`flex gap-1 ${mirrored ? 'justify-end' : ''}`}>
       {CUSTOM_ROLES.map((r) => (
         <button
           key={r}
@@ -142,7 +142,7 @@ function Team({
   members: LobbyMember[]
   me?: number
   leader: boolean
-  onAddBot: (side: number) => void
+  onAddBot: (side: number) => Promise<void>
   /** jugadores por equipo */
   size: number
   roles: Record<number, CustomRole>
@@ -168,7 +168,7 @@ function Team({
             </Button>
           )}
           {leader && !full && (
-            <Button size="sm" variant="ghost" onClick={() => onAddBot(side)}>
+            <Button size="sm" variant="ghost" onClick={() => void onAddBot(side)}>
               + Bot
             </Button>
           )}
@@ -234,23 +234,31 @@ export function CustomLobby(): React.JSX.Element {
   const [moving, setMoving] = useState(false)
   const cfg = lobby?.gameConfig
   const me = summoner?.summonerId
+  // El cliente a veces manda la sala a medias al entrar o cambiar de equipo: sin listas, vacías.
+  const team100 = useMemo(() => cfg?.customTeam100 ?? [], [cfg?.customTeam100])
+  const team200 = useMemo(() => cfg?.customTeam200 ?? [], [cfg?.customTeam200])
+  const spectators = useMemo(() => cfg?.customSpectators ?? [], [cfg?.customSpectators])
   const members = useMemo(
-    () => [
-      ...(cfg?.customTeam100 ?? []),
-      ...(cfg?.customTeam200 ?? []),
-      ...(cfg?.customSpectators ?? [])
-    ],
-    [cfg?.customTeam100, cfg?.customTeam200, cfg?.customSpectators]
+    () => [...team100, ...team200, ...spectators],
+    [team100, team200, spectators]
   )
   const chat = useLobbyChat(members, me)
   useBackdrop(champSplash(202), 0.28, 'gold')
   if (!lobby || !cfg) return <div />
 
   const leader = !!lobby.localMember?.isLeader
-  const addBot = (teamId: number): void => {
-    const champ = champions[Math.floor(Math.random() * champions.length)]
-    void lcu('POST', '/lol-lobby/v1/lobby/custom/bots', {
-      championId: champ?.id ?? 1,
+  const addBot = async (teamId: number): Promise<void> => {
+    // Solo algunos campeones tienen bot; el cliente dice cuáles. Sin respuesta, uno cualquiera.
+    const bots = await lcuGet<{ id: number; active?: boolean }[]>(
+      '/lol-lobby/v2/lobby/custom/available-bots'
+    ).catch(() => null)
+    const pool = Array.isArray(bots) && bots.length ? bots.filter((b) => b.active !== false) : []
+    const ids = pool.length ? pool.map((b) => b.id) : champions.map((c) => c.id)
+    const taken = new Set(members.map((m) => m.botChampionId).filter(Boolean))
+    const free = ids.filter((id) => !taken.has(id))
+    const list = free.length ? free : ids
+    await lcu('POST', '/lol-lobby/v1/lobby/custom/bots', {
+      championId: list[Math.floor(Math.random() * list.length)] ?? 1,
       botDifficulty: 'MEDIUM',
       teamId: String(teamId)
     }).catch(toastError)
@@ -258,10 +266,9 @@ export function CustomLobby(): React.JSX.Element {
 
   if (cfg.gameMode === 'PRACTICETOOL') return <PracticeLobby leader={leader} onLeave={leave} />
   const mode = describeCustom(cfg)
-  const spectators = cfg.customSpectators ?? []
-  const where: LobbyTeam | null = cfg.customTeam100.some((m) => m.summonerId === me)
+  const where: LobbyTeam | null = team100.some((m) => m.summonerId === me)
     ? 'one'
-    : cfg.customTeam200.some((m) => m.summonerId === me)
+    : team200.some((m) => m.summonerId === me)
       ? 'two'
       : spectators.some((m) => m.summonerId === me)
         ? 'spectator'
@@ -285,7 +292,7 @@ export function CustomLobby(): React.JSX.Element {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            {cfg.customLobbyName}
+            {cfg.customLobbyName || 'Sala personalizada'}
           </motion.h1>
           <div className="mt-1 font-ui text-xs text-muted">
             {mode.map} · {mode.size}
@@ -306,7 +313,7 @@ export function CustomLobby(): React.JSX.Element {
       <div className="flex min-h-0 flex-1 items-stretch gap-6">
         <Team
           side={100}
-          members={cfg.customTeam100}
+          members={team100}
           me={me}
           leader={leader}
           onAddBot={addBot}
@@ -341,7 +348,7 @@ export function CustomLobby(): React.JSX.Element {
         </div>
         <Team
           side={200}
-          members={cfg.customTeam200}
+          members={team200}
           me={me}
           leader={leader}
           onAddBot={addBot}

@@ -54,7 +54,7 @@ export const useLobby = create<LobbyStore>((set, get) => ({
       if (e.uri !== '/lol-lobby/v2/lobby') return
       const next = e.eventType === 'Delete' ? null : e.data
       // Los roles de personalizada solo valen para su sala (siguen durante la selección).
-      if (next && (!next.gameConfig.isCustom || next.partyId !== lastPartyId))
+      if (next && (!next.gameConfig?.isCustom || next.partyId !== lastPartyId))
         useCustomRoles.getState().clear()
       if (next) lastPartyId = next.partyId
       set({ lobby: next })

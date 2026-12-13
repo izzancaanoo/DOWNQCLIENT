@@ -1,3 +1,4 @@
+import type { Material, Mesh, Object3D, Texture } from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 /** Momento (s) en que el campeón recibe el baneo y empieza a caer. */
@@ -11,6 +12,60 @@ function parseModel(data: Uint8Array): Promise<GLTF> {
   return new Promise((resolve, reject) =>
     new GLTFLoader().parse(buffer as ArrayBuffer, '', resolve, reject)
   )
+}
+
+const hiddenCache = new Map<string, Promise<Set<string>>>()
+
+/**
+ * Piezas que el juego oculta en el aspecto base («initialSubmeshToHide»): accesorios de la
+ * vuelta a base, armas de la definitiva, etc. El .glb las trae todas visibles.
+ */
+function baseHidden(alias: string): Promise<Set<string>> {
+  const key = alias.toLowerCase()
+  let job = hiddenCache.get(key)
+  if (!job) {
+    job = (async () => {
+      const data = await window.downq?.models?.file(`data/characters/${key}/skins/skin0.bin.json`)
+      if (!data) throw new Error('sin datos')
+      const bin = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>
+      const entry = Object.values(bin).find(
+        (x) => (x as { skinMeshProperties?: unknown } | null)?.skinMeshProperties
+      ) as { skinMeshProperties: { initialSubmeshToHide?: string } } | undefined
+      return new Set(
+        String(entry?.skinMeshProperties.initialSubmeshToHide ?? '')
+          .split(/[\s,]+/)
+          .filter(Boolean)
+          .map((x) => x.toLowerCase())
+      )
+    })()
+    hiddenCache.set(key, job)
+    // Si falló (sin conexión…), se reintenta la próxima vez.
+    job.catch(() => hiddenCache.delete(key))
+  }
+  return job
+}
+
+/** Quita del modelo las piezas ocultas (en el .glb cada pieza lleva el nombre en su material). */
+function removeHidden(gltf: GLTF, hidden: Set<string>): void {
+  if (!hidden.size) return
+  const drop: Mesh[] = []
+  gltf.scene.traverse((o: Object3D) => {
+    const mesh = o as Mesh
+    if (!mesh.isMesh) return
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    if (mats.some((m) => hidden.has((m?.name ?? '').toLowerCase()))) drop.push(mesh)
+  })
+  for (const mesh of drop) {
+    mesh.removeFromParent()
+    mesh.geometry.dispose()
+    for (const m of (Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material]) as Material[]) {
+      for (const v of Object.values(m))
+        if ((v as Texture | null)?.isTexture) (v as Texture).dispose()
+      m.dispose()
+    }
+  }
 }
 
 let webgl: boolean | null = null
@@ -58,9 +113,19 @@ export async function loadChampModel(alias: string, timeoutMs: number): Promise<
   const api = window.downq?.models
   if (!api || !alias || !hasWebGL()) return null
   const timeout = new Promise<null>((r) => setTimeout(() => r(null), timeoutMs))
+  // Las piezas ocultas no deben retrasar el modelo: si tardan, se queda tal cual.
+  const hidden = Promise.race([
+    baseHidden(alias).catch(() => new Set<string>()),
+    new Promise<Set<string>>((r) => setTimeout(() => r(new Set()), Math.min(4000, timeoutMs)))
+  ])
   const work = api
     .get(alias)
-    .then((data) => (data ? parseModel(data) : null))
+    .then(async (data) => {
+      if (!data) return null
+      const [gltf, hide] = await Promise.all([parseModel(data), hidden])
+      removeHidden(gltf, hide)
+      return gltf
+    })
     .catch((err: unknown) => {
       window.downq?.win.log('modelos', 'no se pudo cargar', alias, String(err))
       return null

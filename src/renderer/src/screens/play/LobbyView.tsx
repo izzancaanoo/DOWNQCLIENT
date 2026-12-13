@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMemberName } from '@renderer/lib/names'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { LobbyMember } from '@shared/types'
@@ -15,39 +15,32 @@ import { ROLE_LABEL, roleKey, type RoleKey } from '@renderer/components/ui/const
 import { Rings } from '@renderer/components/fx/motion'
 import { EASE } from '@renderer/components/fx/variants'
 import { IconPlus } from '@renderer/components/icons'
+import { Popover } from '@renderer/components/ui/Popover'
 import { InvitePanel } from './InvitePanel'
 
 const ROLES: RoleKey[] = ['top', 'jungle', 'middle', 'bottom', 'utility', 'fill']
 const toLcu = (r: RoleKey): string => r.toUpperCase()
 
 function RolePicker({
+  anchor,
   value,
   exclude,
   onPick,
   onClose
 }: {
+  anchor: React.RefObject<HTMLElement | null>
   value: string
   exclude?: string
   onPick: (r: string) => void
   onClose: () => void
 }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const close = (e: MouseEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    window.addEventListener('mousedown', close)
-    return () => window.removeEventListener('mousedown', close)
-  }, [onClose])
   return (
-    <motion.div
-      ref={ref}
-      className="glass absolute bottom-[calc(100%+10px)] left-1/2 z-30 flex -translate-x-1/2 gap-1.5 rounded-2xl p-2 shadow-2xl"
-      initial={{ opacity: 0, y: 10, scale: 0.9 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 6, scale: 0.95 }}
+    <Popover
+      anchor={anchor}
+      onClose={onClose}
+      className="flex gap-1.5 rounded-2xl border border-gold/30 bg-ink-2 p-2 shadow-2xl"
     >
-      {ROLES.map((r, i) => {
+      {ROLES.map((r) => {
         const disabled = exclude === toLcu(r) && r !== 'fill'
         const active = roleKey(value) === r
         return (
@@ -55,10 +48,7 @@ function RolePicker({
             key={r}
             disabled={disabled}
             onClick={() => onPick(toLcu(r))}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.03 }}
-            whileHover={{ y: -3, scale: 1.08 }}
+            whileHover={disabled ? undefined : { y: -3, scale: 1.08 }}
             className={`flex w-16 flex-col items-center gap-1 rounded-xl py-2 transition-colors disabled:opacity-25 ${
               active ? 'bg-gold/20 text-gold-hi' : 'text-muted hover:bg-white/5 hover:text-fg'
             }`}
@@ -70,7 +60,7 @@ function RolePicker({
           </motion.button>
         )
       })}
-    </motion.div>
+    </Popover>
   )
 }
 
@@ -87,6 +77,8 @@ function MemberCard({
 }): React.JSX.Element {
   const setPositions = useLobby((s) => s.setPositions)
   const [open, setOpen] = useState<0 | 1 | 2>(0)
+  const slotRefs = [useRef<HTMLButtonElement>(null), useRef<HTMLButtonElement>(null)]
+  const closePicker = useCallback(() => setOpen(0), [])
   const first = m.firstPositionPreference
   const second = m.secondPositionPreference
   const pick = (slot: 1 | 2, r: string): void => {
@@ -103,9 +95,6 @@ function MemberCard({
       animate={{ opacity: 1, y: 0, rotateX: 0 }}
       exit={{ opacity: 0, scale: 0.9 }}
       transition={{ delay: index * 0.08, duration: 0.6, ease: EASE }}
-      // Con el selector de rol abierto la tarjeta va por encima de las de al lado: el menú es
-      // más ancho que ella y, si no, los clics acababan en «Invitar» del hueco vecino.
-      style={{ zIndex: open ? 30 : undefined }}
       className={`relative flex h-[360px] w-[210px] flex-col items-center overflow-visible rounded-[20px] border p-5 [transform-style:preserve-3d] ${
         isLocal
           ? 'border-gold/50 bg-[linear-gradient(180deg,rgb(226_182_92/0.16),rgb(12_18_32/0.85)_45%)]'
@@ -152,6 +141,7 @@ function MemberCard({
             return (
               <div key={slot} className="relative">
                 <motion.button
+                  ref={slotRefs[slot - 1]}
                   disabled={!isLocal || disabled}
                   onClick={() => {
                     sfx.click()
@@ -183,10 +173,11 @@ function MemberCard({
                 <AnimatePresence>
                   {open === slot && (
                     <RolePicker
+                      anchor={slotRefs[slot - 1]}
                       value={value}
                       exclude={slot === 2 ? first : undefined}
                       onPick={(r) => pick(slot, r)}
-                      onClose={() => setOpen(0)}
+                      onClose={closePicker}
                     />
                   )}
                 </AnimatePresence>
@@ -377,7 +368,7 @@ function SearchPanel(): React.JSX.Element {
                 Buscando partida
               </motion.div>
               <div className="mt-1 flex gap-1 font-ui text-sm text-muted">
-                {queueName(lobby?.gameConfig.queueId)}
+                {queueName(lobby?.gameConfig?.queueId)}
                 {[0, 1, 2].map((i) => (
                   <span key={i} className="typing-dot" style={{ animationDelay: `${i * 0.2}s` }}>
                     .
@@ -440,13 +431,14 @@ export function LobbyView(): React.JSX.Element {
   const { lobby, leave } = useLobby()
   const summoner = useLcu((s) => s.summoner)
   const [inviting, setInviting] = useState(false)
-  const card = QUEUE_CARDS.find((q) => q.id === lobby?.gameConfig.queueId)
+  const card = QUEUE_CARDS.find((q) => q.id === lobby?.gameConfig?.queueId)
   useBackdrop(card ? champSplash(card.art) : undefined, 0.3, 'arc')
   if (!lobby) return <div />
 
-  const max = lobby.gameConfig.maxLobbySize
-  const members = lobby.members
-  const pending = lobby.invitations.filter((i) => i.state === 'Pending')
+  const cfg = lobby.gameConfig ?? ({} as Partial<typeof lobby.gameConfig>)
+  const members = lobby.members ?? []
+  const max = cfg.maxLobbySize || Math.max(5, members.length)
+  const pending = (lobby.invitations ?? []).filter((i) => i.state === 'Pending')
   const slots = Math.max(0, max - members.length)
 
   return (
@@ -465,7 +457,7 @@ export function LobbyView(): React.JSX.Element {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            {queueName(lobby.gameConfig.queueId)}
+            {queueName(cfg.queueId ?? 0)}
           </motion.h1>
           <div className="mt-1 font-ui text-xs text-muted">
             {members.length}/{max} jugadores · Grieta del Invocador
@@ -489,7 +481,7 @@ export function LobbyView(): React.JSX.Element {
               m={m}
               index={i}
               isLocal={m.summonerId === summoner?.summonerId}
-              positions={lobby.gameConfig.showPositionSelector}
+              positions={!!cfg.showPositionSelector}
             />
           ))}
           {Array.from({ length: slots }, (_, i) => (

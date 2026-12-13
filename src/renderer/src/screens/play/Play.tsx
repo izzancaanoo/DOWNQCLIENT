@@ -12,7 +12,7 @@ function PickerScreen(): React.JSX.Element {
 
 export function Play(): React.JSX.Element {
   const lobby = useLobby((s) => s.lobby)
-  const view = !lobby ? 'picker' : lobby.gameConfig.isCustom ? 'custom' : 'lobby'
+  const view = !lobby ? 'picker' : lobby.gameConfig?.isCustom ? 'custom' : 'lobby'
   return (
     <AnimatePresence mode="wait">
       <motion.div

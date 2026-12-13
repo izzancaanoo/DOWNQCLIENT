@@ -98,6 +98,11 @@ export interface DownqApi {
     prefetch(alias: string): void
     /** Archivo de un aspecto publicado por CommunityDragon (malla, datos, textura). */
     file(path: string): Promise<Uint8Array | null>
+    /**
+     * Esqueleto (.skl) de un aspecto, leído de los archivos de tu instalación de LoL (solo
+     * lectura del disco). null si no está instalado o no se encuentra.
+     */
+    skeleton(alias: string, path: string): Promise<Uint8Array | null>
     /** Descarga por adelantado de todos los modelos (primera instalación). */
     preload(on: boolean): void
     preloadState(): Promise<PreloadState>

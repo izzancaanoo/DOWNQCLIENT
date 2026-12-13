@@ -308,35 +308,35 @@ function PlayerCard({
             </div>
           )}
         </div>
-        {/* Quién elige ahora y quién va después, bien visible */}
-        <AnimatePresence>
-          {active && (
-            <motion.span
-              key="now"
-              initial={{ opacity: 0, y: -8, scale: 0.8 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              className={`absolute top-1.5 z-10 rounded-full px-2 py-0.5 font-ui text-[10px] font-black uppercase tracking-wider text-ink shadow-[0_0_14px_var(--hex-a)] ${mirrored ? 'left-2' : 'right-2'}`}
-              style={{ background: accent }}
-            >
-              {state === 'banning' ? 'Baneando ahora' : 'Eligiendo ahora'}
-            </motion.span>
-          )}
-          {!active && next && !locked && (
-            <motion.span
-              key="next"
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className={`absolute top-1.5 z-10 rounded-full border bg-ink/80 px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider ${mirrored ? 'left-2' : 'right-2'}`}
-              style={{ borderColor: accent, color: accent }}
-            >
-              {next === 'ban' ? 'Banea después' : 'Elige después'}
-            </motion.span>
-          )}
-        </AnimatePresence>
         {swaps && swaps.length > 0 && <SwapActions items={swaps} />}
       </div>
+      {/* Quién elige ahora y quién va después: sobre el borde, sin tapar hechizos ni nombre */}
+      <AnimatePresence>
+        {active && (
+          <motion.span
+            key="now"
+            initial={{ opacity: 0, y: -8, scale: 0.8 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            className={`absolute -top-2.5 z-20 rounded-full px-2 py-0.5 font-ui text-[10px] font-black uppercase tracking-wider text-ink shadow-[0_0_14px_var(--hex-a)] ${mirrored ? 'left-2' : 'right-2'}`}
+            style={{ background: accent }}
+          >
+            {state === 'banning' ? 'Baneando ahora' : 'Eligiendo ahora'}
+          </motion.span>
+        )}
+        {!active && next && !locked && (
+          <motion.span
+            key="next"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className={`absolute -top-2.5 z-20 rounded-full border bg-ink px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider ${mirrored ? 'left-2' : 'right-2'}`}
+            style={{ borderColor: accent, color: accent }}
+          >
+            {next === 'ban' ? 'Banea después' : 'Elige después'}
+          </motion.span>
+        )}
+      </AnimatePresence>
     </motion.div>
   )
 }
