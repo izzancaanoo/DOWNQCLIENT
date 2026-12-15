@@ -81,6 +81,11 @@ type YoRaw = SerfYo & { claveObs?: string }
 class RealSerf implements Backend {
   private readonly keys = new KeyStore()
 
+  /** Clave personal guardada (la usan también los clips automáticos de jugadas). */
+  key(): string {
+    return this.keys.get()
+  }
+
   private async api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
@@ -393,5 +398,9 @@ export class SerfService implements Backend {
   }
   test(): Promise<{ ok: boolean; error?: string }> {
     return this.b.test()
+  }
+  /** Clave personal del jugador; vacía en modo demo o sin iniciar sesión. */
+  playerKey(): string {
+    return this.lcu.status.mock ? '' : this.real.key()
   }
 }

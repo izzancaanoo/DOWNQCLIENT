@@ -20,6 +20,7 @@ import { ChampionPositions } from './positions'
 import { log, logFile } from './log'
 import { Updater } from './updater'
 import { Overlay } from './overlay'
+import { PlaysWatcher } from './plays'
 import { MediaBridge } from './media'
 import { championModel, gameFile, ModelPreloader } from './models'
 import { gameSkeleton } from './wad'
@@ -54,6 +55,8 @@ const preloader = new ModelPreloader(() =>
     .catch(() => false)
 )
 const overlay = new Overlay(loadRenderer, join(__dirname, '../preload/index.js'))
+// Clips automáticos en Twitch: avisa a DownQClipper de las jugadas del jugador.
+const plays = new PlaysWatcher(lcu, () => serf.playerKey())
 
 let mainWindow: BrowserWindow | null = null
 /** Prefijos de eventos LCU que el renderer quiere recibir. */
@@ -296,6 +299,7 @@ app.commandLine.appendSwitch('enable-zero-copy')
 
 app.whenReady().then(() => {
   overlay.registerHotkey()
+  plays.start()
   log(`DownQ Client ${app.getVersion()} · ${process.platform} · demo=${startMock}`)
   // Para diagnosticar tirones: ¿se está usando la GPU para componer y pintar? Se mira cuando la
   // GPU ya ha arrancado (al principio Chromium aún no lo sabe) y se apunta si su proceso se cae.
