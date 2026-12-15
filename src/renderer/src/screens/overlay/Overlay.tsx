@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { adaptBuild } from '@shared/itemSet'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { LiveEvent, LiveGameData, LivePlayer } from '@shared/types'
+import type { OverlayClip } from '@shared/api'
 import { lcuGet } from '@renderer/lib/lcu'
 import { useBuilds } from '@renderer/lib/builds'
 import { clock } from '@renderer/lib/queues'
@@ -484,6 +485,85 @@ function EditBar(): React.JSX.Element {
 }
 
 /** Ventana del overlay (se carga con `#overlay`). */
+// ───────────────────────── aviso de clip ─────────────────────────
+
+const OBJECTIVE_ES: Record<string, string> = {
+  Baron: 'Barón',
+  Dragon: 'Dragón',
+  Elder: 'Dragón Ancestral',
+  Herald: 'Heraldo',
+  Horde: 'Larvas del Vacío',
+  Atakhan: 'Atakhan'
+}
+
+function clipLabel(c: OverlayClip): string {
+  switch (c.kind) {
+    case 'PENTAKILL':
+      return 'Pentakill'
+    case 'QUADRAKILL':
+      return 'Quadrakill'
+    case 'TRIPLEKILL':
+      return 'Triplekill'
+    case 'ACE':
+      return 'Ace'
+    case 'FIRST_BLOOD':
+      return 'Primera sangre'
+    case 'STEAL':
+      return `Robo de ${OBJECTIVE_ES[c.objective ?? ''] ?? c.objective ?? 'objetivo'}`
+    case 'DEATH_STREAK':
+      return c.count ? `${c.count} muertes seguidas` : 'Racha de muertes'
+  }
+}
+
+/** «Clip en marcha» cada vez que DownQClipper acepta una jugada; se va solo a los pocos segundos. */
+function ClipNotices(): React.JSX.Element {
+  const [clips, setClips] = useState<{ id: number; clip: OverlayClip }[]>([])
+  useEffect(() => {
+    let n = 0
+    return window.downq.overlay.onClip((clip) => {
+      const id = ++n
+      setClips((list) => [...list.slice(-2), { id, clip }])
+      setTimeout(() => setClips((list) => list.filter((c) => c.id !== id)), 5000)
+    })
+  }, [])
+  return (
+    <div className="pointer-events-none fixed left-1/2 top-[13%] z-50 flex -translate-x-1/2 flex-col items-center gap-2">
+      <AnimatePresence>
+        {clips.map(({ id, clip }) => (
+          <motion.div
+            key={id}
+            layout
+            initial={{ opacity: 0, y: -16, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+            className="flex items-center gap-3 rounded-xl border border-[#9146ff]/60 bg-[#070a12]/90 py-2 pl-2.5 pr-4 font-ui text-fg shadow-[0_6px_28px_rgb(145_70_255/0.35)]"
+          >
+            <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-[#9146ff]">
+              <motion.span
+                className="absolute inset-0 rounded-lg bg-[#9146ff]"
+                animate={{ scale: [1, 1.6], opacity: [0.6, 0] }}
+                transition={{ duration: 1.2, repeat: Infinity }}
+              />
+              <svg viewBox="0 0 24 24" className="relative h-4 w-4" fill="white">
+                <path d="M4 5h11a2 2 0 0 1 2 2v2.5l4-2.5v10l-4-2.5V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+              </svg>
+            </span>
+            <span className="leading-tight">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-[#bf94ff]">
+                Clip en marcha
+              </span>
+              <span className="block font-display text-base font-bold text-gold-hi">
+                {clipLabel(clip)}
+              </span>
+            </span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 export function OverlayApp(): React.JSX.Element {
   const [mode, setMode] = useState<'play' | 'edit'>('play')
   const [live, setLive] = useState<LiveGameData | null>(null)
@@ -521,6 +601,7 @@ export function OverlayApp(): React.JSX.Element {
   return (
     <div className={`fixed inset-0 select-none overflow-hidden ${editing ? 'bg-black/45' : ''}`}>
       {editing && <EditBar />}
+      <ClipNotices />
       {g && (
         <div style={{ opacity: editing ? 1 : opacity }}>
           {OVERLAY_WIDGETS.filter((w) => widgets[w.id].on).map((w) => {

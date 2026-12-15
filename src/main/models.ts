@@ -6,9 +6,9 @@ import { log } from './log'
 
 /**
  * Modelos 3D de los campeones (glTF binario, con texturas y animaciones del juego) para la
- * animación de baneo, y archivos de cada aspecto (malla y texturas) para verlos en 3D en la
- * selección. Vienen de un repositorio público y de CommunityDragon, que los extraen de los
- * archivos del juego; no se toca el cliente ni el juego. Todo se guarda en disco.
+ * animación de baneo, y los datos de su aspecto base (qué piezas van ocultas). Vienen de un
+ * repositorio público y de CommunityDragon, que los extraen de los archivos del juego; no se
+ * toca el cliente ni el juego. Todo se guarda en disco.
  */
 const REPO = 'https://raw.githubusercontent.com/LongpanZhou/league-of-legends-models/main/'
 const CDRAGON = 'https://raw.communitydragon.org/latest/game/'
@@ -120,14 +120,28 @@ export function championModel(alias: string): Promise<Uint8Array | null> {
 }
 
 /**
- * Un archivo del juego publicado por CommunityDragon («data/characters/ahri/skins/skin14.bin.json»,
- * «assets/…/ahri_skin14.skn», texturas en .png). Solo rutas de personajes, sin «..».
+ * Un archivo del juego publicado por CommunityDragon («data/characters/ahri/skins/skin0.bin.json»).
+ * Solo rutas de personajes, sin «..».
  */
 export function gameFile(path: string): Promise<Uint8Array | null> {
   const p = path.toLowerCase()
   if (!/^(assets|data)\/characters\/[a-z0-9_./-]+$/.test(p) || p.includes('..'))
     return Promise.resolve(null)
   return fetchCached(`f:${p}`, CDRAGON + p, filesDir(), p.replace(/\//g, '__'), FILES_MAX)
+}
+
+/**
+ * Borra lo que dejaron las versiones con aspectos en 3D (mallas, texturas y datos de cada
+ * aspecto). Solo se conservan los datos del aspecto base, que usa la animación de baneo.
+ */
+export async function pruneOldSkinFiles(): Promise<void> {
+  const dir = filesDir()
+  const old = (await readdir(dir).catch(() => [] as string[])).filter(
+    (f) => !/^data__characters__[a-z0-9_]+__skins__skin0\.bin\.json$/.test(f)
+  )
+  if (!old.length) return
+  await Promise.all(old.map((f) => unlink(join(dir, f)).catch(() => {})))
+  log('modelos:', `borrados ${old.length} archivos de aspectos que ya no se usan`)
 }
 
 // ───────────────────────── precarga ─────────────────────────

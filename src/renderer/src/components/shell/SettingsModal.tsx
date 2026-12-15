@@ -232,7 +232,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.E
           <WindowSizePicker />
           <Toggle
             label="Animaciones"
-            hint="Desactívalas para que todo aparezca al instante y quieto: sin partículas, transiciones, efectos al fijar o banear ni aspectos en 3D."
+            hint="Desactívalas para que todo aparezca al instante y quieto: sin partículas, transiciones ni efectos al fijar o banear."
             on={s.animations}
             onChange={(v) => s.set({ animations: v })}
           />
@@ -399,7 +399,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.E
         <Section title="Rendimiento">
           <Toggle
             label="Descargar los modelos 3D por adelantado"
-            hint="Los de todos los campeones (≈1,4 GB, una sola vez), para que el baneo y los aspectos en 3D salgan al instante. Se para mientras juegas."
+            hint="Los de todos los campeones (≈1,4 GB, una sola vez), para que la animación de baneo salga al instante. Se para mientras juegas."
             on={s.preloadModels}
             onChange={(v) => s.set({ preloadModels: v })}
           />

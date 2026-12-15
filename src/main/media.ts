@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { EventEmitter } from 'events'
 import { shell } from 'electron'
 import type { MediaCommand, MediaState, MusicLink } from '../shared/types'
+import { cleanCover, cropSpotifyBand } from './cover'
 import { log } from './log'
 
 /**
@@ -26,6 +27,21 @@ $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Sto
 $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $asStreamForRead = ([System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1 })[0]
 $dataReaderNew = ([Windows.Storage.Streams.DataReader].GetConstructors() | Where-Object { $_.GetParameters().Count -eq 1 })[0]
+# Una imagen a medias (la app aún la está escribiendo) sale cortada: se espera a tenerla entera.
+function Complete([byte[]]$b) {
+  if (-not $b -or $b.Length -lt 8) { return $false }
+  if ($b[0] -eq 0xFF -and $b[1] -eq 0xD8) {
+    for ($i = $b.Length - 1; $i -ge [math]::Max(1, $b.Length - 256); $i--) {
+      if ($b[$i] -eq 0xD9 -and $b[$i - 1] -eq 0xFF) { return $true }
+    }
+    return $false
+  }
+  if ($b[0] -eq 0x89 -and $b[1] -eq 0x50) {
+    $tail = [System.Text.Encoding]::ASCII.GetString($b, [math]::Max(0, $b.Length - 16), [math]::Min(16, $b.Length))
+    return $tail.Contains('IEND')
+  }
+  return $true
+}
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 if (-not $mgr) { [Console]::Out.WriteLine('{"error":"sin control multimedia"}'); exit 1 }
 
@@ -170,7 +186,9 @@ while ($true) {
             $net = $asStreamForRead.Invoke($null, @($st))
             $ms = New-Object System.IO.MemoryStream
             $net.CopyTo($ms)
-            if ($ms.Length -gt 0) { $art = "data:$type;base64," + [Convert]::ToBase64String($ms.ToArray()) }
+            $bytes = $ms.ToArray()
+            if (Complete $bytes) { $art = "data:$type;base64," + [Convert]::ToBase64String($bytes) }
+            elseif ($ms.Length -gt 0) { $why = 'carátula a medias' }
             $ms.Dispose()
           } catch { $why = "flujo: $($_.Exception.Message)" }
           # Forma 2: con DataReader de Windows (si la primera falla)
@@ -183,7 +201,8 @@ while ($true) {
               if ($got -gt 0) {
                 $bytes = New-Object byte[] $got
                 $dr.ReadBytes($bytes)
-                $art = "data:$type;base64," + [Convert]::ToBase64String($bytes)
+                if (Complete $bytes) { $art = "data:$type;base64," + [Convert]::ToBase64String($bytes) }
+                else { $why = "$why · carátula a medias" }
               }
             } catch { $why = "$why · lector: $($_.Exception.Message)" }
           }
@@ -237,7 +256,11 @@ export class MediaBridge extends EventEmitter {
   state: MediaState | null = null
   private source: MusicLink | null = null
   private ps: ChildProcessWithoutNullStreams | null = null
+  /** la carátula que da Windows (en Spotify, ya sin la franja del logo) */
   private artwork: string | null = null
+  /** la portada limpia buscada por título y artista (solo Spotify) */
+  private cover: { key: string; art: string | null } | null = null
+  private songKey = ''
   private failures = 0
   private lastApps = ''
   private bad = 0
@@ -252,6 +275,8 @@ export class MediaBridge extends EventEmitter {
     if (source === this.source) return
     this.source = source
     this.artwork = null
+    this.cover = null
+    this.songKey = ''
     if (!source) {
       this.stop()
       this.source = null
@@ -379,8 +404,9 @@ export class MediaBridge extends EventEmitter {
       return
     }
     if ('artwork' in d) {
-      this.artwork = (d['artwork'] as string | null) ?? null
-      if (this.state) this.emitState({ ...this.state, artwork: this.artwork })
+      const art = (d['artwork'] as string | null) ?? null
+      this.artwork = art && this.source === 'spotify' ? cropSpotifyBand(art) : art
+      if (this.state) this.emitState({ ...this.state, artwork: this.shownArtwork() })
       return
     }
     this.failures = 0
@@ -393,7 +419,25 @@ export class MediaBridge extends EventEmitter {
     if (d['active'] && this.state && !this.state.active)
       log('música', `detectado: ${String(d['title'])} · ${String(d['artist'])}`)
     delete d['apps']
-    this.emitState({ ...EMPTY, ...(d as Partial<MediaState>), artwork: this.artwork })
+    if (d['active'] && this.source === 'spotify')
+      this.findCover(String(d['title'] ?? ''), String(d['artist'] ?? ''))
+    this.emitState({ ...EMPTY, ...(d as Partial<MediaState>), artwork: this.shownArtwork() })
+  }
+
+  /** La portada limpia si ya está la de esta canción; si no, la de Windows. */
+  private shownArtwork(): string | null {
+    return (this.cover?.key === this.songKey && this.cover.art) || this.artwork
+  }
+
+  private findCover(title: string, artist: string): void {
+    const key = `${title}|${artist}`
+    if (!title || key === this.songKey) return
+    this.songKey = key
+    void cleanCover(title, artist).then((art) => {
+      if (this.songKey !== key || this.source !== 'spotify') return
+      this.cover = { key, art }
+      if (art && this.state) this.emitState({ ...this.state, artwork: art })
+    })
   }
 }
 

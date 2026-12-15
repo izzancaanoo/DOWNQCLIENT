@@ -48,13 +48,13 @@ const api: DownqApi = {
     setGame: (visible) => ipcRenderer.send('overlay:game', visible),
     edit: (on) => ipcRenderer.send('overlay:edit', on),
     mode: () => ipcRenderer.invoke('overlay:mode'),
-    onMode: (cb) => listen('overlay:mode', cb)
+    onMode: (cb) => listen('overlay:mode', cb),
+    onClip: (cb) => listen('overlay:clip', cb)
   },
   models: {
     get: (alias) => ipcRenderer.invoke('models:get', alias),
     prefetch: (alias) => ipcRenderer.send('models:prefetch', alias),
     file: (path) => ipcRenderer.invoke('models:file', path),
-    skeleton: (alias, path) => ipcRenderer.invoke('models:skeleton', alias, path),
     preload: (on) => ipcRenderer.send('models:preload', on),
     preloadState: () => ipcRenderer.invoke('models:preload-state'),
     onPreload: (cb) => listen('models:preload', cb)

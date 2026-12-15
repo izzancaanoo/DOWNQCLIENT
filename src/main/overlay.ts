@@ -1,4 +1,5 @@
 import { BrowserWindow, globalShortcut, screen } from 'electron'
+import type { OverlayClip } from '../shared/api'
 import { log } from './log'
 
 export type OverlayMode = 'play' | 'edit'
@@ -51,6 +52,12 @@ export class Overlay {
   setEditing(on: boolean): void {
     this.editing = on
     this.sync()
+  }
+
+  /** Aviso de «clip en marcha» (solo si el overlay está a la vista). */
+  clip(clip: OverlayClip): void {
+    if (this.win && !this.win.isDestroyed() && this.win.isVisible())
+      this.win.webContents.send('overlay:clip', clip)
   }
 
   destroy(): void {

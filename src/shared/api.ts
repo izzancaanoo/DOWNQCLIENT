@@ -16,6 +16,13 @@ import type {
   UpdateStatus
 } from './types'
 
+/** Aviso de clip para el overlay: qué jugada se está clipeando. */
+export interface OverlayClip {
+  kind: 'PENTAKILL' | 'QUADRAKILL' | 'TRIPLEKILL' | 'STEAL' | 'ACE' | 'FIRST_BLOOD' | 'DEATH_STREAK'
+  objective?: string
+  count?: number
+}
+
 /** API que el preload expone en `window.downq`. */
 export interface PreloadState {
   done: number
@@ -77,6 +84,8 @@ export interface DownqApi {
     edit(on: boolean): void
     mode(): Promise<'play' | 'edit'>
     onMode(cb: (mode: 'play' | 'edit') => void): () => void
+    /** DownQClipper ha aceptado una jugada y está haciendo el clip. */
+    onClip(cb: (clip: OverlayClip) => void): () => void
   }
   /** Spotify / YouTube Music a través del control multimedia de Windows. */
   media: {
@@ -96,13 +105,8 @@ export interface DownqApi {
     get(alias: string): Promise<Uint8Array | null>
     /** Lo descarga en segundo plano para tenerlo listo. */
     prefetch(alias: string): void
-    /** Archivo de un aspecto publicado por CommunityDragon (malla, datos, textura). */
+    /** Archivo del juego publicado por CommunityDragon (datos del aspecto base). */
     file(path: string): Promise<Uint8Array | null>
-    /**
-     * Esqueleto (.skl) de un aspecto, leído de los archivos de tu instalación de LoL (solo
-     * lectura del disco). null si no está instalado o no se encuentra.
-     */
-    skeleton(alias: string, path: string): Promise<Uint8Array | null>
     /** Descarga por adelantado de todos los modelos (primera instalación). */
     preload(on: boolean): void
     preloadState(): Promise<PreloadState>

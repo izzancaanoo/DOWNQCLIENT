@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChampSelectPlayer } from '@shared/types'
 import { asset, champSplash, champTile } from '@renderer/lib/lcu'
-import { useGameData } from '@renderer/stores/gameData'
 import { SkinStage } from './SkinStage'
-import { prefetchSkin } from '@renderer/lib/skinModel'
 import { sfx } from '@renderer/lib/sfx'
 import { useChampSelect, updateMySelection } from '@renderer/stores/champSelect'
 import { toastError } from '@renderer/stores/toast'
 import { IconLock } from '@renderer/components/icons'
 
-/** Selección de aspecto: el aspecto en 3D, tira para saltar entre ellos y cromas. */
+/** Selección de aspecto: su splash art, tira para saltar entre ellos y cromas. */
 export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Element {
   const skins = useChampSelect((s) => s.skins)
   const parent = skins.find(
@@ -27,9 +25,6 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
     setFocus(selectedIndex)
   }
   const focused = skins[focus]
-  const alias = useGameData((st) =>
-    focused ? (st.championById.get(focused.championId)?.alias ?? '') : ''
-  )
 
   const select = (id: number, unlocked: boolean): void => {
     if (!unlocked || id === me.selectedSkinId) return
@@ -44,12 +39,17 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
     if (skins[i]?.unlocked) select(skins[i].id, true)
   }
 
-  // Los aspectos de al lado se descargan ya, para que al pasar carguen al momento.
-  const prevId = skins[focus - 1]?.id ?? 0
-  const nextId = skins[focus + 1]?.id ?? 0
+  // Los splash de al lado se piden ya, para que al pasar salgan al momento.
+  const splashOf = (i: number): string => {
+    const sk = skins[i]
+    if (!sk) return ''
+    return sk.splashPath ? asset(sk.splashPath) : champSplash(sk.championId, sk.id)
+  }
+  const prevSplash = splashOf(focus - 1)
+  const nextSplash = splashOf(focus + 1)
   useEffect(() => {
-    for (const id of [nextId, prevId]) if (id) void prefetchSkin(alias, id).catch(() => {})
-  }, [alias, prevId, nextId])
+    for (const src of [nextSplash, prevSplash]) if (src) new Image().src = src
+  }, [prevSplash, nextSplash])
 
   // La miniatura del aspecto elegido siempre a la vista en la tira.
   const stripRef = useRef<HTMLDivElement>(null)
@@ -81,15 +81,9 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
     )
   }
 
-  // Lo que se ve en 3D: el croma equipado si es de este aspecto, si no el aspecto.
-  const shownId =
-    focused && focused.chromas.some((c) => c.id === me.selectedSkinId)
-      ? me.selectedSkinId
-      : (focused?.id ?? 0)
-
   return (
     <div className="relative flex h-full min-h-0 flex-col items-center">
-      {/* Nombre y estado, encima del modelo (sin taparlo) */}
+      {/* Nombre y estado, encima del splash (sin taparlo) */}
       <div className="flex h-9 w-full shrink-0 items-center justify-center gap-2 px-12">
         <AnimatePresence mode="wait">
           <motion.div
@@ -117,18 +111,7 @@ export function SkinCarousel({ me }: { me: ChampSelectPlayer }): React.JSX.Eleme
         className="relative min-h-0 w-full flex-1 overflow-hidden rounded-xl"
         onWheel={(e) => move(focus + (e.deltaY > 0 || e.deltaX > 0 ? 1 : -1))}
       >
-        {focused && (
-          <SkinStage
-            alias={alias}
-            skinId={shownId}
-            splash={
-              focused.splashPath
-                ? asset(focused.splashPath)
-                : champSplash(focused.championId, focused.id)
-            }
-            locked={!focused.unlocked}
-          />
-        )}
+        {focused && <SkinStage splash={splashOf(focus)} locked={!focused.unlocked} />}
         <button
           onClick={() => move(focus - 1)}
           className="absolute left-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-ink/70 text-gold-hi hover:border-gold"

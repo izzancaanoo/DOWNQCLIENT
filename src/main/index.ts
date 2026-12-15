@@ -22,8 +22,7 @@ import { Updater } from './updater'
 import { Overlay } from './overlay'
 import { PlaysWatcher } from './plays'
 import { MediaBridge } from './media'
-import { championModel, gameFile, ModelPreloader } from './models'
-import { gameSkeleton } from './wad'
+import { championModel, gameFile, ModelPreloader, pruneOldSkinFiles } from './models'
 import { applyZoom, initialSize, placeWindow, setWindowSize, sizeInfo } from './windowSize'
 import type { WindowSizeId } from '../shared/windowSizes'
 
@@ -56,7 +55,11 @@ const preloader = new ModelPreloader(() =>
 )
 const overlay = new Overlay(loadRenderer, join(__dirname, '../preload/index.js'))
 // Clips automáticos en Twitch: avisa a DownQClipper de las jugadas del jugador.
-const plays = new PlaysWatcher(lcu, () => serf.playerKey())
+const plays = new PlaysWatcher(
+  lcu,
+  () => serf.playerKey(),
+  (p) => overlay.clip({ kind: p.kind, objective: p.objective, count: p.count })
+)
 
 let mainWindow: BrowserWindow | null = null
 /** Prefijos de eventos LCU que el renderer quiere recibir. */
@@ -243,17 +246,13 @@ function registerIpc(): void {
   ipcMain.handle('models:file', (_e, path: unknown) =>
     typeof path === 'string' ? gameFile(path) : null
   )
-  ipcMain.handle('models:skeleton', (_e, alias: unknown, path: unknown) =>
-    typeof alias === 'string' && typeof path === 'string'
-      ? gameSkeleton(alias, path).catch(() => null)
-      : null
-  )
   ipcMain.on('models:preload', (_e, on: unknown) => {
     if (on) void preloader.start()
     else preloader.stop()
   })
   ipcMain.handle('models:preload-state', () => preloader.state)
   preloader.on('state', (st) => send('models:preload', st))
+  void pruneOldSkinFiles()
   media.on('state', (s: MediaState | null) => send('media:state', s))
 
   // Trae la ventana al frente (partida encontrada, te toca banear/elegir…).

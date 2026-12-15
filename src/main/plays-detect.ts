@@ -1,3 +1,4 @@
+import type { OverlayClip } from '../shared/api'
 import type { LiveEvent, LiveGameData, LivePlayer } from '../shared/types'
 
 /**
@@ -15,8 +16,7 @@ import type { LiveEvent, LiveGameData, LivePlayer } from '../shared/types'
  *  - Racha de muertes: 3 o más en 5 minutos de partida (los fails también se clipean).
  */
 
-export type PlayKind =
-  'PENTAKILL' | 'QUADRAKILL' | 'TRIPLEKILL' | 'STEAL' | 'ACE' | 'FIRST_BLOOD' | 'DEATH_STREAK'
+export type PlayKind = OverlayClip['kind']
 
 export interface DetectedPlay {
   kind: PlayKind

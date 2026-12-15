@@ -25,7 +25,9 @@ export class PlaysWatcher {
 
   constructor(
     private readonly lcu: LcuService,
-    private readonly playerKey: () => string
+    private readonly playerKey: () => string,
+    /** el bot ha aceptado la jugada y está haciendo el clip */
+    private readonly onClip: (play: DetectedPlay) => void = () => {}
   ) {}
 
   start(): void {
@@ -79,6 +81,7 @@ export class PlaysWatcher {
       })
       const data = (await res.json().catch(() => ({}))) as { status?: string; error?: string }
       log('jugadas', `${play.kind} → ${res.status} ${data.status ?? data.error ?? ''}`)
+      if (data.status === 'queued') this.onClip(play)
       if (res.status >= 500 && retry) setTimeout(() => void this.send(play, false), 3_000)
     } catch (err) {
       log('jugadas', `${play.kind} no se pudo enviar`, err)

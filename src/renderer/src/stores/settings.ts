@@ -57,7 +57,7 @@ export interface Settings {
   pauseOwnMusic: boolean
   /** animaciones y efectos de la interfaz (desactivadas: todo aparece al instante y quieto) */
   animations: boolean
-  /** descargar por adelantado los modelos 3D (baneo y aspectos) para que carguen al instante */
+  /** descargar por adelantado los modelos 3D (baneo) para que carguen al instante */
   preloadModels: boolean
   /** overlay durante la partida */
   overlayOn: boolean
