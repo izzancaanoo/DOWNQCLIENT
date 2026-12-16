@@ -22,6 +22,7 @@ import { Updater } from './updater'
 import { Overlay } from './overlay'
 import { PlaysWatcher } from './plays'
 import { MediaBridge } from './media'
+import { MusicWebPush } from './musicWeb'
 import { championModel, gameFile, ModelPreloader, pruneOldSkinFiles } from './models'
 import { applyZoom, initialSize, placeWindow, setWindowSize, sizeInfo } from './windowSize'
 import type { WindowSizeId } from '../shared/windowSizes'
@@ -46,6 +47,8 @@ const serf = new SerfService(lcu)
 const positions = new ChampionPositions(lcu)
 const updater = new Updater()
 const media = new MediaBridge()
+// Widget de música de la web: lo que suena sale en el OBS del jugador (con su clave de SERF SHELLS)
+const musicWeb = new MusicWebPush(() => serf.playerKey())
 // Descarga de modelos 3D por adelantado; en pausa durante la partida.
 const preloader = new ModelPreloader(() =>
   lcu
@@ -139,6 +142,7 @@ function createWindow(): void {
     mainWindow = null
     // Sin la ventana principal, el overlay tampoco tiene sentido (y no debe dejar la app abierta).
     overlay.destroy()
+    void musicWeb.close()
     media.stop()
   })
 
@@ -253,7 +257,10 @@ function registerIpc(): void {
   ipcMain.handle('models:preload-state', () => preloader.state)
   preloader.on('state', (st) => send('models:preload', st))
   void pruneOldSkinFiles()
-  media.on('state', (s: MediaState | null) => send('media:state', s))
+  media.on('state', (s: MediaState | null) => {
+    send('media:state', s)
+    musicWeb.update(media.linked, s)
+  })
 
   // Trae la ventana al frente (partida encontrada, te toca banear/elegir…).
   ipcMain.on('win:attention', () => {

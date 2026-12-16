@@ -271,6 +271,11 @@ export class MediaBridge extends EventEmitter {
     return process.platform !== 'win32'
   }
 
+  /** el reproductor elegido en Ajustes → Tu música (null si ninguno) */
+  get linked(): MusicLink | null {
+    return this.source
+  }
+
   link(source: MusicLink | null): void {
     if (source === this.source) return
     this.source = source

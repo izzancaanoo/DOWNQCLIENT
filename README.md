@@ -89,6 +89,10 @@ La pestaña «Serf Shells» hace lo mismo que `serf-shells.html` de la web, usan
 - Cada lanzamiento lleva un identificador de intento, así que repetirlo tras un fallo de red no gasta otra concha.
 - En modo demo todo se simula (jugadores, ruleta, castigos que te caen) y no se envía nada a la web real.
 
+## Widget de música para OBS
+
+Lo que suena en el reproductor del cliente (Ajustes → Tu música: Spotify o YouTube Music, leídos con el control multimedia de Windows) sale en el widget de música de la web (`obs-musica.html`, en «Widgets OBS»). `src/main/musicWeb.ts` lo manda a `/api/musica/estado` con la clave personal de SERF SHELLS: no hay que vincular ninguna cuenta. Avisa al cambiar de canción, al pausar o reanudar y cada 5 s; la carátula solo se sube cuando cambia. Sin clave o en modo demo no se envía nada.
+
 ## Pick a distancia
 
 En «Pick remoto», al activar el servidor se abre el puerto **47800** en la red local con un PIN de 6 cifras. Desde el móvil se abre `http://<IP-del-PC>:47800` y se introduce el PIN; desde ahí se puede previsualizar, fijar o banear el campeón del jugador local. El servidor solo deja leer imágenes de `/lol-game-data/assets/` y bloquea durante 5 minutos una IP tras 8 PIN incorrectos.
