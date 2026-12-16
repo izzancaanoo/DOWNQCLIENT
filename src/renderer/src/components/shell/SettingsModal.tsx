@@ -10,6 +10,7 @@ import { ServiceLogo } from './MediaPlayer'
 import { MUSIC_SERVICES } from '@renderer/lib/musicServices'
 import type { MusicLink } from '@shared/types'
 import { WINDOW_SIZES, type WindowSizeInfo } from '@shared/windowSizes'
+import { CURSOR_COLORS, CURSOR_SIZES, CURSOR_STYLES, cursorImages } from '@renderer/lib/cursor'
 
 function Section({ title, children }: { title: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -191,6 +192,94 @@ function Choice<T extends string>({
   )
 }
 
+/** Estilo, color y tamaño del cursor propio, con vista previa. */
+function CursorPicker(): React.JSX.Element {
+  const color = useSettings((st) => st.cursorColor)
+  const size = useSettings((st) => st.cursorSize)
+  const style = useSettings((st) => st.cursorStyle)
+  const set = useSettings((st) => st.set)
+  const px = CURSOR_SIZES.find((c) => c.id === size)?.px ?? 28
+  const img = cursorImages(style, color, px)
+  const src = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`
+  const preset = CURSOR_COLORS.some((c) => c.color.toLowerCase() === color.toLowerCase())
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-line-soft bg-ink/40 p-3">
+      <div className="grid grid-cols-4 gap-2">
+        {CURSOR_STYLES.map((o) => (
+          <button
+            key={o.id}
+            onClick={() => set({ cursorStyle: o.id })}
+            className={`flex flex-col items-center gap-1.5 rounded-lg border py-2.5 transition-colors ${style === o.id ? 'border-gold bg-gold/10' : 'border-line-soft hover:border-line hover:bg-white/5'}`}
+          >
+            <span className="flex items-center gap-1">
+              <img
+                src={src(cursorImages(o.id, color, 28).normal)}
+                alt=""
+                width={28}
+                height={28}
+                draggable={false}
+              />
+              <img
+                src={src(cursorImages(o.id, color, 28).pointer)}
+                alt=""
+                width={28}
+                height={28}
+                draggable={false}
+              />
+            </span>
+            <span
+              className={`font-ui text-xs font-semibold ${style === o.id ? 'text-gold-hi' : 'text-muted'}`}
+            >
+              {o.label}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-5">
+        <div className="flex h-[72px] w-[88px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[radial-gradient(circle,rgb(255_255_255/0.06),transparent_70%)]">
+          <img src={src(img.normal)} alt="" width={px} height={px} draggable={false} />
+          <img src={src(img.pointer)} alt="" width={px} height={px} draggable={false} />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CURSOR_COLORS.map((c) => (
+              <button
+                key={c.color}
+                title={c.label}
+                onClick={() => set({ cursorColor: c.color })}
+                className={`h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 ${color.toLowerCase() === c.color ? 'border-fg' : 'border-transparent'}`}
+                style={{ background: c.color }}
+              />
+            ))}
+            <label
+              title="Otro color"
+              className={`relative h-6 w-6 overflow-hidden rounded-full border-2 bg-[conic-gradient(#ff5d6c,#ffe2a3,#3ad19e,#5fd4e6,#b07cff,#ff5d6c)] transition-transform hover:scale-110 ${preset ? 'border-transparent' : 'border-fg'}`}
+            >
+              <input
+                type="color"
+                value={color}
+                onChange={(e) => set({ cursorColor: e.target.value })}
+                className="absolute inset-0 h-full w-full opacity-0"
+              />
+            </label>
+          </div>
+          <div className="flex gap-1 self-start rounded-full border border-line-soft bg-ink/60 p-1">
+            {CURSOR_SIZES.map((o) => (
+              <button
+                key={o.id}
+                onClick={() => set({ cursorSize: o.id })}
+                className={`rounded-full px-3 py-1 font-ui text-xs font-semibold ${size === o.id ? 'bg-gold text-ink' : 'text-muted hover:text-fg'}`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const STYLE_ICON: Record<MusicStyle, string> = { lofi: '☕', epica: '⚔️', synthwave: '🌆' }
 
 /** Ajustes del launcher (sonido, música, avisos, selección). */
@@ -236,6 +325,13 @@ export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.E
             on={s.animations}
             onChange={(v) => s.set({ animations: v })}
           />
+          <Toggle
+            label="Cursor propio"
+            hint="Usa el cursor de DownQ en vez del de Windows. Elige su estilo, color y tamaño."
+            on={s.cursorCustom}
+            onChange={(v) => s.set({ cursorCustom: v })}
+          />
+          {s.cursorCustom && <CursorPicker />}
         </Section>
 
         <Section title="Música">

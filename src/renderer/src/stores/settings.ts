@@ -1,6 +1,13 @@
 import { create } from 'zustand'
 import { MotionGlobalConfig } from 'framer-motion'
 import type { MusicLink } from '@shared/types'
+import {
+  applyCursor,
+  CURSOR_SIZES,
+  CURSOR_STYLES,
+  type CursorSize,
+  type CursorStyle
+} from '@renderer/lib/cursor'
 
 export type MusicStyle = 'epica' | 'lofi' | 'synthwave'
 
@@ -57,6 +64,12 @@ export interface Settings {
   pauseOwnMusic: boolean
   /** animaciones y efectos de la interfaz (desactivadas: todo aparece al instante y quieto) */
   animations: boolean
+  /** cursor propio del cliente en vez del de Windows */
+  cursorCustom: boolean
+  cursorStyle: CursorStyle
+  /** color del cursor (#rrggbb) */
+  cursorColor: string
+  cursorSize: CursorSize
   /** descargar por adelantado los modelos 3D (baneo) para que carguen al instante */
   preloadModels: boolean
   /** overlay durante la partida */
@@ -82,6 +95,10 @@ const DEFAULTS: Settings = {
   musicLink: null,
   pauseOwnMusic: true,
   animations: true,
+  cursorCustom: true,
+  cursorStyle: 'filo',
+  cursorColor: '#e2b65c',
+  cursorSize: 'M',
   preloadModels: true,
   overlayOn: false,
   overlayOpacity: 0.9,
@@ -159,4 +176,20 @@ function applyAnimations(on: boolean): void {
 applyAnimations(animationsOn())
 useSettings.subscribe((st, prev) => {
   if (st.animations !== prev.animations) applyAnimations(st.animations)
+})
+
+function syncCursor(st: Settings): void {
+  const px = CURSOR_SIZES.find((c) => c.id === st.cursorSize)?.px ?? 28
+  const style = CURSOR_STYLES.some((c) => c.id === st.cursorStyle) ? st.cursorStyle : 'filo'
+  applyCursor(st.cursorCustom ? { style, color: st.cursorColor, size: px } : null)
+}
+syncCursor(useSettings.getState())
+useSettings.subscribe((st, prev) => {
+  if (
+    st.cursorCustom !== prev.cursorCustom ||
+    st.cursorStyle !== prev.cursorStyle ||
+    st.cursorColor !== prev.cursorColor ||
+    st.cursorSize !== prev.cursorSize
+  )
+    syncCursor(st)
 })
