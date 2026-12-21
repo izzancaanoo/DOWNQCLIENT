@@ -127,170 +127,141 @@ type CursorOpts = { style: CursorStyle; color: string; size: number }
 /**
  * Pone (o quita, con `null`) el cursor propio en esta ventana.
  *
- * En la ventana principal se dibuja como un elemento que sigue al ratón (y el del sistema se
- * oculta con `cursor: none`). Con imágenes de cursor de CSS, Chromium vuelve al cursor de Windows
- * cada vez que la imagen no cabe entera en la ventana (cerca de los bordes, con escalado de
- * pantalla o con el puntero ampliado de accesibilidad de Windows), y se iban intercalando los dos.
- * El overlay de partida sigue usando el de CSS: solo recibe el ratón al editarlo.
+ * Es un cursor de CSS: lo mueve el sistema, así que va igual de fluido que el de Windows aunque la
+ * interfaz esté ocupada. Chromium solo tiene una pega: si la imagen mide más de 32 px y no cabe
+ * entera en la ventana, vuelve al cursor del sistema. Por eso, con los tamaños grandes (o el
+ * puntero ampliado de Windows) y solo pegado al borde, se dibuja como un elemento (EdgeCursor).
  */
 export function applyCursor(opts: CursorOpts | null): void {
-  if (location.hash === '#overlay') return applyCssCursor(opts)
-  if (opts) DomCursor.get().set(opts)
-  else DomCursor.instance?.remove()
+  applyCssCursor(opts)
+  EdgeCursor.instance?.remove()
+  // El overlay de partida solo recibe el ratón al editarlo: no le hace falta.
+  if (!opts || location.hash === '#overlay') return
+  EdgeCursor.instance = new EdgeCursor(opts)
 }
+
+/** Tamaño máximo (px de pantalla) con el que Chromium nunca cambia al cursor del sistema. */
+const SAFE_SIZE = 32
+/** Se pasa al dibujado un poco antes de llegar al borde, para que no se cuele el del sistema. */
+const EDGE_MARGIN = 10
 
 /** Elementos donde se deja el cursor del sistema (mover, arrastrar). */
 const NATIVE = '.cursor-move, .cursor-grab, .cursor-grabbing, .active\\:cursor-grabbing'
 
 type Kind = 'normal' | 'pointer' | 'text' | 'blocked'
 
-class DomCursor {
-  static instance: DomCursor | null = null
-  static get(): DomCursor {
-    return (DomCursor.instance ??= new DomCursor())
-  }
+/** Cursor dibujado, solo mientras el ratón está pegado al borde de la ventana. */
+class EdgeCursor {
+  static instance: EdgeCursor | null = null
 
   private readonly css = document.createElement('style')
   private readonly el = document.createElement('div')
-  private imgs: Record<Kind, string> = { normal: '', pointer: '', text: '', blocked: '' }
-  private hot: Record<Kind, [number, number]> = {
-    normal: [0, 0],
-    pointer: [0, 0],
-    text: [0, 0],
-    blocked: [0, 0]
-  }
-  private kind: Kind | 'native' | null = null
-  private size = 28
-  private target: Element | null = null
-  private x = -100
-  private y = -100
-  private zoom = 1
+  private readonly imgs: Record<Kind, string>
+  private readonly hotspot: [number, number]
+  private kind: Kind | null = null
+  private active = false
+  private listening = false
+  private removed = false
+  /** lado de la imagen en píxeles de pantalla */
+  private size: number
 
-  private constructor() {
-    this.css.id = 'dq-cursor'
-    this.css.textContent = `
-html.dq-cursor, html.dq-cursor * { cursor: none !important; }
-html.dq-cursor .cursor-move, html.dq-cursor .cursor-move * { cursor: move !important; }
-html.dq-cursor :is(.cursor-grab, .active\\:cursor-grabbing) { cursor: grab !important; }
-html.dq-cursor :is(.cursor-grabbing, .active\\:cursor-grabbing:active) { cursor: grabbing !important; }
-#dq-cursor-el { position: fixed; left: 0; top: 0; z-index: 2147483647; pointer-events: none;
-  background: no-repeat center / contain; will-change: transform; display: none; }
-`
-    this.el.id = 'dq-cursor-el'
-    this.el.setAttribute('aria-hidden', 'true')
-    document.head.appendChild(this.css)
-    document.documentElement.classList.add('dq-cursor')
-    const mount = (): void => {
-      document.body.appendChild(this.el)
-    }
-    if (document.body) mount()
-    else document.addEventListener('DOMContentLoaded', mount, { once: true })
-    window.addEventListener('pointermove', this.onMove, { capture: true, passive: true })
-    window.addEventListener('pointerdown', this.onMove, { capture: true, passive: true })
-    // Al hacer clic, desplazar o cambiar la interfaz, lo que hay bajo el ratón puede cambiar sin moverlo.
-    window.addEventListener('pointerup', this.refresh, { capture: true, passive: true })
-    window.addEventListener('wheel', this.refresh, { capture: true, passive: true })
-    document.documentElement.addEventListener('pointerleave', this.hide)
-    window.addEventListener('blur', this.hide)
-    window.addEventListener('resize', this.measure)
-    this.measure()
-  }
-
-  set({ style, color, size }: CursorOpts): void {
+  constructor({ style, color, size }: CursorOpts) {
     const imgs = cursorImages(style, color, size)
-    // El tamaño elegido es en píxeles de pantalla: se compensa el zoom de la ventana.
-    const k = size / 32
-    const [hx, hy] = HOTSPOT[style] ?? HOTSPOT.filo
     this.imgs = {
       normal: url(imgs.normal),
       pointer: url(imgs.pointer),
       text: url(imgs.text),
       blocked: url(imgs.blocked)
     }
-    this.hot = {
-      normal: [hx * k, hy * k],
-      pointer: [hx * k, hy * k],
-      text: [16 * k, 16 * k],
-      blocked: [hx * k, hy * k]
-    }
+    this.hotspot = HOTSPOT[style] ?? HOTSPOT.filo
     this.size = size
-    this.kind = null
-    this.measure()
+    this.css.textContent = `
+html.dq-cursor-edge, html.dq-cursor-edge * { cursor: none !important; }
+#dq-cursor-el { position: fixed; left: 0; top: 0; z-index: 2147483647; pointer-events: none;
+  background: no-repeat center / contain; will-change: transform; display: none; }
+`
+    this.el.id = 'dq-cursor-el'
+    this.el.setAttribute('aria-hidden', 'true')
+    // Windows amplía los cursores si el usuario lo ha pedido en Accesibilidad.
+    void window.downq.win
+      .cursorScale()
+      .catch(() => 1)
+      .then((scale) => {
+        this.size = size * scale
+        if (!this.removed && this.size > SAFE_SIZE) this.listen()
+      })
+  }
+
+  private listen(): void {
+    this.listening = true
+    document.head.appendChild(this.css)
+    document.body.appendChild(this.el)
+    window.addEventListener('pointermove', this.onMove, { capture: true, passive: true })
+    document.documentElement.addEventListener('pointerleave', this.hide)
+    window.addEventListener('blur', this.hide)
   }
 
   remove(): void {
+    this.removed = true
+    EdgeCursor.instance = null
+    if (!this.listening) return
+    this.hide()
     window.removeEventListener('pointermove', this.onMove, { capture: true })
-    window.removeEventListener('pointerdown', this.onMove, { capture: true })
-    window.removeEventListener('pointerup', this.refresh, { capture: true })
-    window.removeEventListener('wheel', this.refresh, { capture: true })
     document.documentElement.removeEventListener('pointerleave', this.hide)
     window.removeEventListener('blur', this.hide)
-    window.removeEventListener('resize', this.measure)
-    document.documentElement.classList.remove('dq-cursor')
     this.css.remove()
     this.el.remove()
-    DomCursor.instance = null
-  }
-
-  /** Zoom de la ventana (el contenido mide 1280 «lógicos» y se amplía en los tamaños mayores). */
-  private readonly measure = (): void => {
-    const z = window.innerWidth > 0 ? window.outerWidth / window.innerWidth : 1
-    this.zoom = Number.isFinite(z) && z >= 0.5 && z <= 4 ? z : 1
-    const css = this.size / this.zoom
-    this.el.style.width = `${css}px`
-    this.el.style.height = `${css}px`
-    this.kind = null
-    this.draw()
   }
 
   private readonly onMove = (e: PointerEvent): void => {
     if (e.pointerType === 'touch') return
-    this.x = e.clientX
-    this.y = e.clientY
-    this.target = e.target instanceof Element ? e.target : null
-    this.draw()
-  }
+    // El contenido mide 1280 «lógicos» y se amplía en los tamaños mayores; el cursor, no.
+    const z = window.innerWidth > 0 ? window.outerWidth / window.innerWidth : 1
+    const zoom = Number.isFinite(z) && z >= 0.5 && z <= 4 ? z : 1
+    const target = e.target instanceof Element ? e.target : null
+    const kind = this.kindOf(target)
+    const k = this.size / 32
+    const [hx, hy] = kind === 'text' ? [16, 16] : this.hotspot
+    const left = e.clientX * zoom - hx * k
+    const top = e.clientY * zoom - hy * k
+    const fits =
+      left >= EDGE_MARGIN &&
+      top >= EDGE_MARGIN &&
+      left + this.size <= window.innerWidth * zoom - EDGE_MARGIN &&
+      top + this.size <= window.innerHeight * zoom - EDGE_MARGIN
+    if (fits || !kind) return this.hide()
 
-  private readonly refresh = (): void => {
-    requestAnimationFrame(() => {
-      this.target = document.elementFromPoint(this.x, this.y)
-      this.draw()
-    })
+    if (kind !== this.kind) {
+      this.kind = kind
+      this.el.style.backgroundImage = this.imgs[kind]
+    }
+    this.el.style.transform = `translate3d(${left / zoom}px, ${top / zoom}px, 0)`
+    if (this.active) return
+    this.active = true
+    this.el.style.width = this.el.style.height = `${this.size / zoom}px`
+    this.el.style.display = 'block'
+    document.documentElement.classList.add('dq-cursor-edge')
   }
 
   private readonly hide = (): void => {
+    if (!this.active) return
+    this.active = false
     this.el.style.display = 'none'
-    this.kind = null
+    document.documentElement.classList.remove('dq-cursor-edge')
   }
 
-  private kindOf(t: Element | null): Kind | 'native' {
+  /** `null`: ahí manda el cursor del sistema. */
+  private kindOf(t: Element | null): Kind | null {
     if (!t) return 'normal'
-    if (t.closest(NATIVE)) return 'native'
+    if (t.closest(NATIVE)) return null
     if (t.closest(BLOCKED)) return 'blocked'
     if (t.closest(TYPING)) return 'text'
     if (t.closest(CLICKABLE)) return 'pointer'
     return 'normal'
   }
-
-  private draw(): void {
-    if (this.x < 0 && this.y < 0) return
-    const kind = this.kindOf(this.target)
-    if (kind !== this.kind) {
-      this.kind = kind
-      if (kind === 'native') {
-        this.el.style.display = 'none'
-        return
-      }
-      this.el.style.backgroundImage = this.imgs[kind]
-      this.el.style.display = 'block'
-    }
-    if (kind === 'native') return
-    const [hx, hy] = this.hot[kind]
-    this.el.style.transform = `translate3d(${this.x - hx / this.zoom}px, ${this.y - hy / this.zoom}px, 0)`
-  }
 }
 
-/** Cursor con imágenes de CSS (solo el overlay de partida). */
+/** Cursor con imágenes de CSS. */
 function applyCssCursor(opts: CursorOpts | null): void {
   let el = document.getElementById('dq-cursor') as HTMLStyleElement | null
   if (!opts) {

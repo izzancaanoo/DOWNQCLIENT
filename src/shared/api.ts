@@ -124,6 +124,8 @@ export interface DownqApi {
     size(): Promise<WindowSizeInfo>
     setSize(id: WindowSizeId): Promise<WindowSizeInfo>
     close(): void
+    /** Cuánto amplía Windows los cursores (Accesibilidad → Puntero del mouse); 1 = normal. */
+    cursorScale(): Promise<number>
     /** Muestra el archivo de registro en el explorador. */
     openLog(): void
     /** Saca la ventana al frente y la hace parpadear en la barra de tareas. */

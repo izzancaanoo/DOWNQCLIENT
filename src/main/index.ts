@@ -26,6 +26,7 @@ import { PlaysWatcher } from './plays'
 import { MediaBridge } from './media'
 import { MusicWebPush } from './musicWeb'
 import { championModel, gameFile, ModelPreloader, pruneOldSkinFiles } from './models'
+import { cursorScale } from './cursorScale'
 import { applyZoom, initialSize, placeWindow, setWindowSize, sizeInfo } from './windowSize'
 import type { WindowSizeId } from '../shared/windowSizes'
 
@@ -226,6 +227,7 @@ function registerIpc(): void {
     mainWindow ? setWindowSize(mainWindow, id) : sizeInfo(null)
   )
   ipcMain.on('win:close', () => mainWindow?.close())
+  ipcMain.handle('win:cursor-scale', () => cursorScale())
   // Arrastre de la ventana por la barra de título: sigue al ratón hasta que se suelta.
   let drag: { timer: NodeJS.Timeout; win: BrowserWindow } | null = null
   const endDrag = (): void => {

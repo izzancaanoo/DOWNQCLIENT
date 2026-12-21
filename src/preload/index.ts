@@ -77,6 +77,7 @@ const api: DownqApi = {
     size: () => ipcRenderer.invoke('win:size'),
     setSize: (id) => ipcRenderer.invoke('win:set-size', id),
     close: () => ipcRenderer.send('win:close'),
+    cursorScale: () => ipcRenderer.invoke('win:cursor-scale'),
     openLog: () => ipcRenderer.send('win:open-log'),
     attention: () => ipcRenderer.send('win:attention'),
     log: (...parts) => ipcRenderer.send('win:log', parts),

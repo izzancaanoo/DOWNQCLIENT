@@ -47,8 +47,16 @@ const SAMPLE: DdqTournament['jugadores'] = [
   { nombre: 'Jugador 8', tag: '#EUW', partidas: 'DVVDDVDDVDDV', cambio: -1 }
 ]
 
-type Row = DdqStanding & { nombre: string; tag?: string; cambio?: number; pos: number }
+type Row = DdqStanding & {
+  nombre: string
+  tag?: string
+  riotId: string
+  cambio?: number
+  pos: number
+}
 
+/** Riot no distingue mayúsculas en los Riot ID. */
+const isSame = (a: string, b: string): boolean => !!b && a.toLowerCase() === b.toLowerCase()
 const rankLabel = (t: { tier: string; division: string | null }): string =>
   t.division ? `${t.tier} ${t.division}` : t.tier
 const tierColor = (tier: string): string => TIER_COLORS[DDQ_TIER_KEY[tier] ?? 'UNRANKED'][0]
@@ -133,7 +141,7 @@ function Podium({ rows, me }: { rows: Row[]; me: string }): React.JSX.Element | 
     <div className="flex items-end justify-center gap-5">
       {order.map((t) => {
         const first = t.pos === 1
-        const isMe = `${t.nombre}${t.tag ?? ''}` === me
+        const isMe = isSame(t.riotId, me)
         return (
           <motion.div
             key={t.nombre + t.tag}
@@ -238,9 +246,10 @@ export function Challenge(): React.JSX.Element {
     const cfg = data.config.puntos
     const players = sample ? SAMPLE : data.jugadores
     const list = players.map((p) => ({
-      ...ddqSimulate(p.partidas, cfg),
+      ...ddqSimulate(p.historial ?? p.partidas, cfg),
       nombre: p.nombre,
       tag: p.tag,
+      riotId: p.riotId ?? `${p.nombre}${p.tag ?? ''}`,
       cambio: p.cambio,
       pos: 0
     }))
@@ -250,7 +259,7 @@ export function Challenge(): React.JSX.Element {
   }, [data, sample])
   const me = summoner ? `${summoner.gameName}#${summoner.tagLine}` : ''
   const filtered = rows.filter(
-    (r) => !query || normalize(`${r.nombre}${r.tag ?? ''}`).includes(normalize(query))
+    (r) => !query || normalize(`${r.nombre} ${r.riotId}`).includes(normalize(query))
   )
   const totalGames = rows.reduce((n, r) => n + ddqGames(r), 0)
   const days = data
@@ -382,7 +391,7 @@ export function Challenge(): React.JSX.Element {
         <ul className="flex flex-col gap-1.5">
           <AnimatePresence initial={false}>
             {filtered.map((t, i) => {
-              const isMe = `${t.nombre}${t.tag ?? ''}` === me
+              const isMe = isSame(t.riotId, me)
               const wr = Math.round(ddqWinrate(t) * 100)
               return (
                 <motion.li

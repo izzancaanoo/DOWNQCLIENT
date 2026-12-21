@@ -23,6 +23,11 @@ export interface DdqPointsConfig {
   porDivision: number
   derrotasParaBajar: number
   alBajar: number
+  /** PRZPOINTS del premio de la BORRUT SHELL */
+  premio: number
+  /** primeras partidas del torneo: la victoria da `victoriaPlacement` y la derrota no quita */
+  placements: number
+  victoriaPlacement: number
 }
 
 const DEFAULTS: DdqPointsConfig = {
@@ -30,7 +35,10 @@ const DEFAULTS: DdqPointsConfig = {
   derrota: -10,
   porDivision: 100,
   derrotasParaBajar: 3,
-  alBajar: 70
+  alBajar: 70,
+  premio: 100,
+  placements: 5,
+  victoriaPlacement: 70
 }
 
 const STEPS: { tier: string; division: string | null }[] = []
@@ -61,49 +69,90 @@ export interface DdqStanding {
   ultimas: string
 }
 
+/**
+ * Letras del historial: V victoria, D derrota; con AEGIS, G victoria doble y P derrota que no quita;
+ * B, el premio de la BORRUT SHELL, y (-50), (+30)… PRZPOINTS de golpe. B y los (n) no son partidas.
+ */
+const clean = (hist: string): string[] =>
+  String(hist || '')
+    .toUpperCase()
+    .match(/\([+-]?\d+\)|[VDGPB]/g) ?? []
+const isWin = (r: string): boolean => r === 'V' || r === 'G'
+const isGame = (r: string): boolean => isWin(r) || r === 'D' || r === 'P'
+
+interface State {
+  step: number
+  pts: number
+  streak: number
+  games: number
+}
+
+function climb(st: State, cfg: DdqPointsConfig): void {
+  while (st.step < TOP && st.pts >= cfg.porDivision) {
+    st.pts -= cfg.porDivision
+    st.step++
+  }
+}
+
+function apply(st: State, r: string, cfg: DdqPointsConfig): void {
+  if (isGame(r) && st.games++ < cfg.placements) {
+    if (isWin(r)) {
+      st.pts += cfg.victoriaPlacement * (r === 'G' ? 2 : 1)
+      climb(st, cfg)
+    }
+    return
+  }
+  if (r.startsWith('(')) {
+    st.pts += parseInt(r.slice(1), 10)
+    climb(st, cfg)
+    // Por debajo de 0 baja de división (en Hierro IV se queda en 0).
+    while (st.pts < 0) {
+      if (st.step > 0) {
+        st.step--
+        st.pts += cfg.porDivision
+      } else st.pts = 0
+    }
+    return
+  }
+  if (isWin(r) || r === 'B') {
+    if (r !== 'B') st.streak = 0
+    st.pts += r === 'B' ? cfg.premio : cfg.victoria * (r === 'G' ? 2 : 1)
+    climb(st, cfg)
+  } else if (r === 'D') {
+    st.streak++
+    if (st.pts > 0) st.pts = Math.max(0, st.pts + cfg.derrota)
+    else if (st.streak >= cfg.derrotasParaBajar && st.step > 0) {
+      st.step--
+      st.pts = cfg.alBajar
+    }
+  }
+}
+
 /** Reproduce el historial ("VVDVD…") partida a partida desde Hierro IV con 0 PRZPOINTS. */
 export function ddqSimulate(hist: string, c?: Partial<DdqPointsConfig>): DdqStanding {
   const cfg = ddqConfig(c)
-  const seq = String(hist || '')
-    .toUpperCase()
-    .replace(/[^VD]/g, '')
-  let step = 0
-  let pts = 0
-  let streak = 0
+  const seq = clean(hist)
+  const st: State = { step: 0, pts: 0, streak: 0, games: 0 }
   let v = 0
   let d = 0
   let peak = 0
   for (const r of seq) {
-    if (r === 'V') {
-      v++
-      streak = 0
-      pts += cfg.victoria
-      while (step < TOP && pts >= cfg.porDivision) {
-        pts -= cfg.porDivision
-        step++
-      }
-    } else {
-      d++
-      streak++
-      if (pts > 0) pts = Math.max(0, pts + cfg.derrota)
-      else if (streak >= cfg.derrotasParaBajar && step > 0) {
-        step--
-        pts = cfg.alBajar
-      }
-    }
-    if (step > peak) peak = step
+    if (isWin(r)) v++
+    else if (isGame(r)) d++
+    apply(st, r, cfg)
+    if (st.step > peak) peak = st.step
   }
   return {
-    step,
-    tier: STEPS[step].tier,
-    division: STEPS[step].division,
-    pts,
+    step: st.step,
+    tier: STEPS[st.step].tier,
+    division: STEPS[st.step].division,
+    pts: st.pts,
     v,
     d,
-    streak,
+    streak: st.streak,
     peak,
-    enRiesgo: step > 0 && pts === 0 && streak === cfg.derrotasParaBajar - 1,
-    ultimas: seq.slice(-5)
+    enRiesgo: st.step > 0 && st.pts === 0 && st.streak === cfg.derrotasParaBajar - 1,
+    ultimas: seq.filter(isGame).slice(-5).join('').replace(/G/g, 'V').replace(/P/g, 'D')
   }
 }
 

@@ -628,8 +628,12 @@ export interface Item {
 export interface DdqPlayer {
   nombre: string
   tag?: string
-  /** historial de partidas del reto: "VVDV…" */
+  /** Riot ID completo; `nombre` puede ser el apodo que le puso el organizador */
+  riotId?: string
+  /** formato antiguo, solo con V y D: convierte placements y AEGIS en varias «V». No sirve para contar */
   partidas: string
+  /** historial de verdad, una letra por partida (ver ddqRules.ts) */
+  historial?: string
   /** puestos ganados (+) o perdidos (-) desde la última actualización */
   cambio?: number
 }
@@ -644,6 +648,9 @@ export interface DdqTournament {
       porDivision: number
       derrotasParaBajar: number
       alBajar: number
+      premio?: number
+      placements?: number
+      victoriaPlacement?: number
     }
   }
   sincronizado?: string
