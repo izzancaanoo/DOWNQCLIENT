@@ -7,9 +7,11 @@ import type {
   LcuEvent,
   LcuStatus,
   MediaState,
+  MusicLink,
   RemoteInfo,
   UpdateStatus
 } from '../shared/types'
+import { MUSIC_LINKS } from '../shared/types'
 import { LcuService } from './lcu/service'
 import { ChampSelectService } from './champselect'
 import { RemotePickServer } from './remote/server'
@@ -229,7 +231,7 @@ function registerIpc(): void {
   ipcMain.handle('overlay:mode', () => overlay.mode)
 
   ipcMain.on('media:link', (_e, source: unknown) =>
-    media.link(source === 'spotify' || source === 'ytmusic' ? source : null)
+    media.link(MUSIC_LINKS.includes(source as MusicLink) ? (source as MusicLink) : null)
   )
   ipcMain.on('media:command', (_e, cmd: unknown) => {
     if (cmd === 'toggle' || cmd === 'next' || cmd === 'prev') media.command(cmd)
@@ -238,7 +240,7 @@ function registerIpc(): void {
     if (typeof level === 'number') media.setVolume(level)
   })
   ipcMain.on('media:open', (_e, source: unknown) => {
-    if (source === 'spotify' || source === 'ytmusic') media.open(source)
+    if (MUSIC_LINKS.includes(source as MusicLink)) media.open(source as MusicLink)
   })
   ipcMain.handle('media:state', () => media.state)
   ipcMain.handle('models:get', (_e, alias: unknown) =>

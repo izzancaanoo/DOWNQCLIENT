@@ -87,7 +87,7 @@ export interface DownqApi {
     /** DownQClipper ha aceptado una jugada y está haciendo el clip. */
     onClip(cb: (clip: OverlayClip) => void): () => void
   }
-  /** Spotify / YouTube Music a través del control multimedia de Windows. */
+  /** Spotify, YouTube Music o cualquier reproductor (control multimedia de Windows / MPRIS en Linux). */
   media: {
     /** Qué servicio seguir (null para desvincular). */
     link(source: MusicLink | null): void

@@ -390,12 +390,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.E
 
         <Section title="Tu música">
           <p className="font-ui text-xs leading-relaxed text-muted">
-            Vincula Spotify o YouTube Music para ver arriba lo que suena y controlarlo (pausa,
-            siguiente, anterior) sin salir del cliente. No hace falta iniciar sesión ni Premium: usa
-            el control multimedia de Windows, el de las teclas ▶/⏭ del teclado.
+            Vincula tu música para ver arriba lo que suena, controlarlo (pausa, siguiente, anterior)
+            sin salir del cliente y sacarlo en el widget de música de OBS. No hace falta iniciar
+            sesión ni Premium: usa el control multimedia del sistema, el de las teclas ▶/⏭ del
+            teclado. «Cualquier reproductor» detecta lo que suene en cualquier app (clientes
+            alternativos de Spotify, el navegador, VLC…).
           </p>
-          <div className="grid grid-cols-3 gap-3">
-            {([null, 'spotify', 'ytmusic'] as (MusicLink | null)[]).map((id) => {
+          <div className="grid grid-cols-2 gap-3">
+            {([null, 'any', 'spotify', 'ytmusic'] as (MusicLink | null)[]).map((id) => {
               const chosen = s.musicLink === id
               return (
                 <button

@@ -23,6 +23,19 @@ export function ServiceLogo({
         </g>
       </svg>
     )
+  if (service === 'any')
+    return (
+      <svg viewBox="0 0 24 24" className={className}>
+        <circle cx="12" cy="12" r="11" fill="#e2b65c" />
+        <path
+          d="M10 16.2V8.4l6-1.6v7.6M10 16.2a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8zm6-1.8a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8z"
+          fill="none"
+          stroke="#0b1222"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )
   return (
     <svg viewBox="0 0 24 24" className={className}>
       <circle cx="12" cy="12" r="11" fill="#ff0033" />
@@ -189,7 +202,9 @@ export function MediaPlayer(): React.JSX.Element | null {
   }, [open])
 
   if (!link) return null
-  const svc = MUSIC_SERVICES[link]
+  const base = MUSIC_SERVICES[link]
+  // Con «cualquier reproductor» se muestra el nombre de la app que suena (Spotube, Firefox…).
+  const svc = link === 'any' && state?.active && state.app ? { ...base, name: state.app } : base
   const active = !!state?.active && !!state.title
   const send = (cmd: MediaCommand): void => window.downq.media.command(cmd)
   const progress = active && state.duration > 0 ? position / state.duration : 0
@@ -246,12 +261,14 @@ export function MediaPlayer(): React.JSX.Element | null {
                 <span className="ui-label text-[10px]" style={{ color: svc.color }}>
                   {svc.name}
                 </span>
-                <button
-                  onClick={() => window.downq.media.open(link)}
-                  className="ml-auto rounded-full bg-white/5 px-2.5 py-1 font-ui text-[10px] text-fg/70 transition-colors hover:bg-white/10 hover:text-fg"
-                >
-                  Abrir {svc.name} ↗
-                </button>
+                {link !== 'any' && (
+                  <button
+                    onClick={() => window.downq.media.open(link)}
+                    className="ml-auto rounded-full bg-white/5 px-2.5 py-1 font-ui text-[10px] text-fg/70 transition-colors hover:bg-white/10 hover:text-fg"
+                  >
+                    Abrir {svc.name} ↗
+                  </button>
+                )}
               </div>
 
               {active ? (
@@ -353,7 +370,7 @@ export function MediaPlayer(): React.JSX.Element | null {
                     <Volume value={state.volume} color={svc.color} />
                   ) : (
                     <div className="mt-3 text-center font-ui text-[10px] text-muted">
-                      El volumen aparece en cuanto Windows detecta el sonido de la app.
+                      El volumen aparece en cuanto el sistema detecta el sonido de la app.
                     </div>
                   )}
                   {link === 'ytmusic' && typeof state.volume === 'number' && (
@@ -373,17 +390,21 @@ export function MediaPlayer(): React.JSX.Element | null {
                   <p className="font-ui text-xs leading-relaxed text-muted">
                     {link === 'spotify'
                       ? 'Abre la aplicación de Spotify y pon algo de música.'
-                      : 'Abre YouTube Music (en el navegador o su app) y pon algo de música.'}
+                      : link === 'any'
+                        ? 'Pon música en cualquier app: Spotify o un cliente alternativo, el navegador, un reproductor…'
+                        : 'Abre YouTube Music (en el navegador o su app) y pon algo de música.'}
                     <br />
                     Aparecerá aquí al momento.
                   </p>
-                  <button
-                    onClick={() => window.downq.media.open(link)}
-                    className="rounded-full px-4 py-1.5 font-ui text-xs font-bold uppercase tracking-wider text-ink"
-                    style={{ background: svc.color }}
-                  >
-                    Abrir {svc.name}
-                  </button>
+                  {link !== 'any' && (
+                    <button
+                      onClick={() => window.downq.media.open(link)}
+                      className="rounded-full px-4 py-1.5 font-ui text-xs font-bold uppercase tracking-wider text-ink"
+                      style={{ background: svc.color }}
+                    >
+                      Abrir {svc.name}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

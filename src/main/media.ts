@@ -4,13 +4,15 @@ import { shell } from 'electron'
 import type { MediaCommand, MediaState, MusicLink } from '../shared/types'
 import { cleanCover, cropSpotifyBand } from './cover'
 import { log } from './log'
+import { Mpris, mprisAvailable } from './mpris'
 
 /**
- * Control de Spotify / YouTube Music.
+ * Control de la música: Spotify, YouTube Music o cualquier reproductor ('any').
  *
- * Usa el control multimedia de Windows (el mismo que manejan las teclas ▶/⏭ del teclado y el
- * panel de volumen de Windows): no hace falta iniciar sesión, ni Spotify Premium, ni claves de
- * desarrollador. Un proceso de PowerShell lee qué suena y recibe las órdenes por stdin.
+ * En Windows usa el control multimedia del sistema (el mismo que manejan las teclas ▶/⏭ del
+ * teclado y el panel de volumen de Windows): no hace falta iniciar sesión, ni Spotify Premium, ni
+ * claves de desarrollador. Un proceso de PowerShell lee qué suena y recibe las órdenes por stdin.
+ * En Linux usa MPRIS (ver mpris.ts), que también lo implementan casi todos los reproductores.
  */
 const SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
@@ -106,8 +108,18 @@ public static class DqAppVolume {
   $volumeOk = $true
 } catch { [Console]::Out.WriteLine('{"error":"sin control de volumen"}') }
 
+# Nombre del proceso a partir del identificador de la app (p. ej. «Spotify.exe», «SpotifyAB.SpotifyMusic_x!Spotify», «Chrome»).
+function ProcOf($id) {
+  if (-not $id) { return '' }
+  if ($id -match '308046B0AF4A39CB') { return 'firefox' }
+  $n = ($id -split '!')[-1]
+  $n = ($n -split '\\')[-1]
+  return ($n -replace '\.exe$', '').ToLowerInvariant()
+}
+
 function Procs {
   if ($source -eq 'spotify') { return 'spotify' }
+  if ($source -eq 'any') { return (ProcOf $curApp) }
   return 'youtube music,youtube-music,ytmusic,chrome,msedge,firefox,opera,brave,vivaldi'
 }
 
@@ -120,6 +132,7 @@ $artKey = $null
 $artTries = 0
 $volume = $null
 $tick = 0
+$curApp = ''
 
 function Pick {
   $all = @($mgr.GetSessions())
@@ -129,8 +142,18 @@ function Pick {
     $c = @($all | Where-Object { $_.SourceAppUserModelId -match 'youtube|cinhimbnkkaeohfgghhklpknlkffjgod' })
     if (-not $c.Count) { $c = @($all | Where-Object { $_.SourceAppUserModelId -match 'chrome|msedge|firefox|opera|brave|vivaldi' }) }
   }
+  elseif ($source -eq 'any') {
+    # Cualquier app que use el control multimedia de Windows (clientes alternativos de Spotify,
+    # reproductores, navegadores…), menos el propio cliente.
+    $c = @($all | Where-Object { $_.SourceAppUserModelId -notmatch 'gg\.downq\.client|electron' })
+  }
   $playing = @($c | Where-Object { $_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' })
   if ($playing.Count) { return $playing[0] }
+  if ($source -eq 'any') {
+    # Sin nada sonando: la que Windows considera actual (la última que sonó).
+    $cur = $mgr.GetCurrentSession()
+    if ($cur -and $cur.SourceAppUserModelId -notmatch 'gg\.downq\.client|electron') { return $cur }
+  }
   if ($c.Count) { return $c[0] }
   return $null
 }
@@ -164,6 +187,7 @@ while ($true) {
   $state = [ordered]@{ active = $false; apps = @($mgr.GetSessions() | ForEach-Object { $_.SourceAppUserModelId }) }
   $s = Pick
   if ($s) {
+    if ($s.SourceAppUserModelId -ne $curApp) { $curApp = "$($s.SourceAppUserModelId)"; $volume = $null }
     $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
     $tl = $s.GetTimelineProperties()
     $key = "$($p.Title)|$($p.Artist)|$($p.AlbumTitle)"
@@ -211,7 +235,7 @@ while ($true) {
       if ($art -or $artTries -ge 12) {
         $artDone = $true
         if (-not $art) { [Console]::Out.WriteLine((@{ artError = $why } | ConvertTo-Json -Compress)) }
-        [Console]::Out.WriteLine((@{ artwork = $art } | ConvertTo-Json -Compress))
+        [Console]::Out.WriteLine((@{ artwork = $art; app = $curApp } | ConvertTo-Json -Compress))
       }
     }
     $state = [ordered]@{
@@ -224,6 +248,7 @@ while ($true) {
       duration = [double]($tl.EndTime - $tl.StartTime).TotalSeconds
       updatedAt = [double]$tl.LastUpdatedTime.ToUnixTimeMilliseconds()
       volume = $volume
+      app = $curApp
     }
   }
   # Volumen de la app cada ~2 s (por si lo cambias desde Windows o desde la propia app).
@@ -264,11 +289,18 @@ export class MediaBridge extends EventEmitter {
   private failures = 0
   private lastApps = ''
   private bad = 0
-  private sim: Simulated | null = null
+  private sim: Simulated | Mpris | null = null
+  /** identificador de la app que suena (AUMID de Windows) */
+  private rawApp = ''
 
-  /** En Linux/Mac (desarrollo) no hay control multimedia de Windows: se simula. */
+  /** Sin control multimedia de Windows ni MPRIS (Mac, o Linux sin busctl): se simula. */
   private get simulated(): boolean {
     return process.platform !== 'win32'
+  }
+
+  /** ¿La app que suena es el Spotify oficial? (su carátula trae la franja del logo) */
+  private get isSpotify(): boolean {
+    return this.source === 'spotify' || (this.source === 'any' && /spotify/i.test(this.rawApp))
   }
 
   /** el reproductor elegido en Ajustes → Tu música (null si ninguno) */
@@ -290,7 +322,11 @@ export class MediaBridge extends EventEmitter {
     }
     this.emitState({ ...EMPTY })
     if (this.simulated) {
-      this.sim ??= new Simulated((s) => this.emitState(s))
+      this.sim?.stop()
+      this.sim =
+        process.platform === 'linux' && mprisAvailable()
+          ? new Mpris(source, (s) => this.emitState(s))
+          : new Simulated((s) => this.emitState(s))
       return
     }
     this.failures = 0
@@ -316,6 +352,7 @@ export class MediaBridge extends EventEmitter {
   }
 
   open(source: MusicLink): void {
+    if (source === 'any') return
     if (source === 'spotify')
       shell.openExternal('spotify:').catch(() => shell.openExternal('https://open.spotify.com'))
     else void shell.openExternal('https://music.youtube.com')
@@ -409,8 +446,9 @@ export class MediaBridge extends EventEmitter {
       return
     }
     if ('artwork' in d) {
+      if (typeof d['app'] === 'string') this.rawApp = d['app']
       const art = (d['artwork'] as string | null) ?? null
-      this.artwork = art && this.source === 'spotify' ? cropSpotifyBand(art) : art
+      this.artwork = art && this.isSpotify ? cropSpotifyBand(art) : art
       if (this.state) this.emitState({ ...this.state, artwork: this.shownArtwork() })
       return
     }
@@ -424,7 +462,11 @@ export class MediaBridge extends EventEmitter {
     if (d['active'] && this.state && !this.state.active)
       log('música', `detectado: ${String(d['title'])} · ${String(d['artist'])}`)
     delete d['apps']
-    if (d['active'] && this.source === 'spotify')
+    if (typeof d['app'] === 'string') {
+      this.rawApp = d['app']
+      d['app'] = appLabel(d['app'])
+    }
+    if (d['active'] && this.isSpotify)
       this.findCover(String(d['title'] ?? ''), String(d['artist'] ?? ''))
     this.emitState({ ...EMPTY, ...(d as Partial<MediaState>), artwork: this.shownArtwork() })
   }
@@ -439,11 +481,43 @@ export class MediaBridge extends EventEmitter {
     if (!title || key === this.songKey) return
     this.songKey = key
     void cleanCover(title, artist).then((art) => {
-      if (this.songKey !== key || this.source !== 'spotify') return
+      if (this.songKey !== key || !this.isSpotify) return
       this.cover = { key, art }
       if (art && this.state) this.emitState({ ...this.state, artwork: art })
     })
   }
+}
+
+/** Nombre legible de la app a partir de su identificador en Windows (AUMID). */
+const KNOWN_APPS: [RegExp, string][] = [
+  [/spotify/i, 'Spotify'],
+  [/cinhimbnkkaeohfgghhklpknlkffjgod|youtube ?music|ytmusic/i, 'YouTube Music'],
+  [/308046B0AF4A39CB|firefox/i, 'Firefox'],
+  [/msedge/i, 'Edge'],
+  [/chrome/i, 'Chrome'],
+  [/brave/i, 'Brave'],
+  [/opera/i, 'Opera'],
+  [/vivaldi/i, 'Vivaldi'],
+  [/zunemusic|groove/i, 'Reproductor multimedia'],
+  [/vlc/i, 'VLC'],
+  [/foobar/i, 'foobar2000'],
+  [/musicbee/i, 'MusicBee'],
+  [/aimp/i, 'AIMP'],
+  [/itunes|applemusic/i, 'Apple Music'],
+  [/tidal/i, 'TIDAL'],
+  [/deezer/i, 'Deezer'],
+  [/soundcloud/i, 'SoundCloud'],
+  [/amazon/i, 'Amazon Music']
+]
+
+export function appLabel(id: string): string {
+  if (!id) return ''
+  for (const [re, name] of KNOWN_APPS) if (re.test(id)) return name
+  let n = id.split('!').pop() ?? id
+  n = n.split('\\').pop() ?? n
+  n = n.replace(/\.exe$/i, '')
+  n = (n.split('.').pop() ?? n).replace(/[_-]+/g, ' ').trim()
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : ''
 }
 
 /** Reproductor de mentira para probar la interfaz fuera de Windows. */

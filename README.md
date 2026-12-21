@@ -91,7 +91,7 @@ La pestaña «Serf Shells» hace lo mismo que `serf-shells.html` de la web, usan
 
 ## Widget de música para OBS
 
-Lo que suena en el reproductor del cliente (Ajustes → Tu música: Spotify o YouTube Music, leídos con el control multimedia de Windows) sale en el widget de música de la web (`obs-musica.html`, en «Widgets OBS»). `src/main/musicWeb.ts` lo manda a `/api/musica/estado` con la clave personal de SERF SHELLS: no hay que vincular ninguna cuenta. Avisa al cambiar de canción, al pausar o reanudar y cada 5 s; la carátula solo se sube cuando cambia. Sin clave o en modo demo no se envía nada.
+Lo que suena en el reproductor del cliente (Ajustes → Tu música: **Cualquier reproductor**, Spotify o YouTube Music) sale en el widget de música de la web (`obs-musica.html`, en «Widgets OBS»). En Windows se lee con el control multimedia del sistema y en Linux con MPRIS (`src/main/mpris.ts`, vía `busctl`). «Cualquier reproductor» coge la app que esté sonando, sea cual sea (clientes alternativos de Spotify como Spotube, el navegador, VLC…), sin contar el propio cliente; en el widget sale con el nombre de esa app. `src/main/musicWeb.ts` lo manda a `/api/musica/estado` con la clave personal de SERF SHELLS: no hay que vincular ninguna cuenta. Avisa al cambiar de canción, al pausar o reanudar y cada 5 s; la carátula solo se sube cuando cambia. Sin clave o en modo demo no se envía nada.
 
 ## Pick a distancia
 

@@ -779,8 +779,10 @@ export interface ReceivedInvitation {
   gameConfig?: { queueId?: number; gameMode?: string; mapId?: number }
 }
 
-/** Servicio de música vinculado en Ajustes. */
-export type MusicLink = 'spotify' | 'ytmusic'
+/** Servicio de música vinculado en Ajustes ('any': cualquier reproductor que suene). */
+export type MusicLink = 'spotify' | 'ytmusic' | 'any'
+
+export const MUSIC_LINKS: readonly MusicLink[] = ['any', 'spotify', 'ytmusic']
 
 export type MediaCommand = 'toggle' | 'next' | 'prev'
 
@@ -801,4 +803,6 @@ export interface MediaState {
   updatedAt: number
   /** volumen de la app de música en Windows (0–1); null si no se puede leer */
   volume?: number | null
+  /** nombre de la app que suena (p. ej. «Spotube», «Firefox») */
+  app?: string
 }

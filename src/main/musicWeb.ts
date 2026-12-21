@@ -4,7 +4,7 @@ import { log } from './log'
 
 /**
  * Widget de música de la web (obs-musica.html): manda a la web del DownQChallenge la canción que suena
- * en el reproductor del cliente (Spotify o YouTube Music, ver media.ts) para que salga en el OBS del jugador.
+ * en el reproductor del cliente (Spotify, YouTube Music o cualquier otro, ver media.ts) para que salga en el OBS del jugador.
  *
  * - Se identifica con la clave personal de SERF SHELLS que el jugador ya pegó en el cliente: no hay que
  *   vincular ninguna cuenta. Sin clave (o en modo demo) no se envía nada.
@@ -16,7 +16,19 @@ const URL = 'https://downqchallenge.up.railway.app/api/musica/estado'
 const HEARTBEAT_MS = 5_000
 const TIMEOUT_MS = 8_000
 const ART_MAX = 380 * 1024
-const SOURCE_LABEL: Record<MusicLink, string> = { spotify: 'Spotify', ytmusic: 'YouTube Music' }
+const SOURCE_LABEL: Record<Exclude<MusicLink, 'any'>, string> = {
+  spotify: 'Spotify',
+  ytmusic: 'YouTube Music'
+}
+
+/** Para «cualquier reproductor»: si es Spotify o YouTube Music la web pone su logo; si no, el nombre de la app. */
+function sourceOf(link: MusicLink, app: string | undefined): { source: string; label: string } {
+  if (link !== 'any') return { source: link, label: SOURCE_LABEL[link] }
+  const name = (app ?? '').trim()
+  if (/^spotify$/i.test(name)) return { source: 'spotify', label: 'Spotify' }
+  if (/youtube music/i.test(name)) return { source: 'ytmusic', label: 'YouTube Music' }
+  return { source: 'other', label: name.slice(0, 40) || 'Música' }
+}
 
 export class MusicWebPush {
   private state: MediaState | null = null
@@ -67,16 +79,22 @@ export class MusicWebPush {
     // Sin música y ya avisado: no hace falta repetirlo
     if (!on && this.lastKey === 'off') return
     const songKey = on
-      ? [this.source, s!.title, s!.artist, s!.playing, Math.round(s!.duration), s!.updatedAt].join(
-          '|'
-        )
+      ? [
+          this.source,
+          s!.app,
+          s!.title,
+          s!.artist,
+          s!.playing,
+          Math.round(s!.duration),
+          s!.updatedAt
+        ].join('|')
       : 'off'
     if (!force && songKey === this.lastKey && Date.now() - this.lastSent < HEARTBEAT_MS) return
 
     const body: Record<string, unknown> = on
       ? {
-          source: this.source,
-          sourceLabel: SOURCE_LABEL[this.source!],
+          source: sourceOf(this.source!, s!.app).source,
+          sourceLabel: sourceOf(this.source!, s!.app).label,
           status: s!.playing ? 'Playing' : 'Paused',
           title: s!.title,
           artist: s!.artist,
