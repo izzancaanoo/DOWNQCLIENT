@@ -79,7 +79,9 @@ const api: DownqApi = {
     close: () => ipcRenderer.send('win:close'),
     openLog: () => ipcRenderer.send('win:open-log'),
     attention: () => ipcRenderer.send('win:attention'),
-    log: (...parts) => ipcRenderer.send('win:log', parts)
+    log: (...parts) => ipcRenderer.send('win:log', parts),
+    dragStart: () => ipcRenderer.send('win:drag-start'),
+    dragEnd: () => ipcRenderer.send('win:drag-end')
   }
 }
 

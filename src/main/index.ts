@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, globalShortcut, ipcMain, protocol } from 'electron'
+import { app, shell, BrowserWindow, globalShortcut, ipcMain, protocol, screen } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -226,6 +226,35 @@ function registerIpc(): void {
     mainWindow ? setWindowSize(mainWindow, id) : sizeInfo(null)
   )
   ipcMain.on('win:close', () => mainWindow?.close())
+  // Arrastre de la ventana por la barra de título: sigue al ratón hasta que se suelta.
+  let drag: { timer: NodeJS.Timeout; win: BrowserWindow } | null = null
+  const endDrag = (): void => {
+    if (!drag) return
+    clearInterval(drag.timer)
+    if (!drag.win.isDestroyed()) drag.win.removeListener('blur', endDrag)
+    drag = null
+  }
+  ipcMain.on('win:drag-start', () => {
+    const w = mainWindow
+    if (!w || w.isDestroyed()) return
+    endDrag()
+    const start = screen.getCursorScreenPoint()
+    const b = w.getBounds()
+    const dx = start.x - b.x
+    const dy = start.y - b.y
+    const startedAt = Date.now()
+    const timer = setInterval(() => {
+      // Por si nunca llega el «soltar» (no debería: la barra captura el ratón).
+      if (w.isDestroyed() || Date.now() - startedAt > 60_000) return endDrag()
+      const p = screen.getCursorScreenPoint()
+      // setBounds con el tamaño fijo: al pasar entre pantallas con distinto escalado,
+      // setPosition puede cambiar el tamaño de la ventana en Windows.
+      w.setBounds({ x: p.x - dx, y: p.y - dy, width: b.width, height: b.height })
+    }, 8)
+    drag = { timer, win: w }
+    w.once('blur', endDrag)
+  })
+  ipcMain.on('win:drag-end', endDrag)
   ipcMain.on('overlay:game', (_e, visible: boolean) => overlay.setGame(Boolean(visible)))
   ipcMain.on('overlay:edit', (_e, on: boolean) => overlay.setEditing(Boolean(on)))
   ipcMain.handle('overlay:mode', () => overlay.mode)

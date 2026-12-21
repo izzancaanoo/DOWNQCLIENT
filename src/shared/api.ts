@@ -130,5 +130,11 @@ export interface DownqApi {
     attention(): void
     /** Apunta una línea en downq.log (errores y diagnóstico de la interfaz). */
     log(...parts: unknown[]): void
+    /**
+     * Mover la ventana arrastrando la barra de título (en Windows, en vez de la zona de arrastre
+     * del sistema, que pone el cursor de Windows encima del propio).
+     */
+    dragStart(): void
+    dragEnd(): void
   }
 }

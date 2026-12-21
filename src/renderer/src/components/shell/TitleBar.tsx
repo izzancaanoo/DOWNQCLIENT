@@ -196,9 +196,32 @@ function LogButton(): React.JSX.Element {
 const winBtn =
   'no-drag flex h-9 w-11 items-center justify-center text-muted transition-colors hover:bg-white/5 hover:text-fg'
 
+/**
+ * En Windows la ventana se arrastra a mano: sobre una zona de arrastre del sistema
+ * (-webkit-app-region) Windows pone siempre su cursor y tapa el propio del cliente.
+ * En Linux/Mac se deja la del sistema (en Wayland una app no puede mover su ventana).
+ */
+const manualDrag = navigator.userAgent.includes('Windows')
+const INTERACTIVE = '.no-drag, button, a, input, select, textarea, [role="button"]'
+
+const dragHandlers = manualDrag
+  ? {
+      onPointerDown: (e: React.PointerEvent<HTMLElement>): void => {
+        if (e.button !== 0 || (e.target as Element).closest(INTERACTIVE)) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        window.downq.win.dragStart()
+      },
+      onPointerUp: (): void => window.downq.win.dragEnd(),
+      onLostPointerCapture: (): void => window.downq.win.dragEnd()
+    }
+  : {}
+
 export function TitleBar(): React.JSX.Element {
   return (
-    <header className="drag relative z-40 flex h-9 shrink-0 items-center justify-between border-b border-line-soft bg-ink/95 pl-3">
+    <header
+      {...dragHandlers}
+      className={`${manualDrag ? '' : 'drag '}relative z-40 flex h-9 shrink-0 items-center justify-between border-b border-line-soft bg-ink/95 pl-3`}
+    >
       <div className="flex items-center gap-2">
         <motion.div whileHover={{ rotate: [0, -8, 8, 0] }} transition={{ duration: 0.5 }}>
           <Crest size={16} compact />
