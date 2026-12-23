@@ -112,6 +112,11 @@ const SWAP_PATH: Record<SwapKind, string> = {
 
 /** Selección de campeones simulada desde la perspectiva del jugador local. */
 export class ChampSelectModule {
+  /** id oculto de un jugador en ranked (distinto en cada partida) */
+  private obfuscated(c: Cell): string {
+    return `oculto-${this.gameId}-${c.summonerId}`
+  }
+
   private active = false
   private cfg: DraftStart | null = null
   private cells: Cell[] = []
@@ -246,7 +251,12 @@ export class ChampSelectModule {
       this.chatId,
       this.cells
         .filter((c) => c.ally && !c.isLocal && !c.isBot)
-        .map((c) => ({ summonerId: c.summonerId, puuid: c.puuid, name: c.gameName }))
+        .map((c) =>
+          // Como el cliente real: en Solo/Dúo los mensajes no dicen quién es, solo su id oculto.
+          cfg.queueId === 420
+            ? { summonerId: 0, puuid: '', name: '', obfuscatedPuuid: this.obfuscated(c) }
+            : { summonerId: c.summonerId, puuid: c.puuid, name: c.gameName }
+        )
     )
     this.w.setPhase('ChampSelect')
     if (cfg.mode === 'ranked') {
@@ -867,7 +877,12 @@ export class ChampSelectModule {
         puuid: showName ? c.puuid : '',
         gameName: showName ? c.gameName : '',
         tagLine: showName ? c.tagLine : '',
-        nameVisibilityType: showName ? 'VISIBLE' : 'HIDDEN',
+        obfuscatedPuuid: this.cfg?.queueId === 420 && c.ally ? this.obfuscated(c) : '',
+        nameVisibilityType: !showName
+          ? 'HIDDEN'
+          : this.cfg?.queueId === 420
+            ? 'UNHIDDEN'
+            : 'VISIBLE',
         assignedPosition: c.ally || !ranked ? c.position : '',
         spell1Id: c.ally || locked ? c.spell1 : 0,
         spell2Id: c.ally || locked ? c.spell2 : 0,

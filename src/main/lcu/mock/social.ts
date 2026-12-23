@@ -76,6 +76,14 @@ const REPLIES = {
   ]
 }
 
+interface GroupMember {
+  summonerId: number
+  puuid: string
+  name: string
+  /** en ranked, en lugar de los ids reales */
+  obfuscatedPuuid?: string
+}
+
 /** Amigos, presencia y chat del invocador simulado. */
 export class SocialModule {
   private friends: Friend[] = []
@@ -87,7 +95,7 @@ export class SocialModule {
   ]
   private conversations = new Map<string, ChatMessage[]>()
   /** chats de grupo (selección de campeones): id → aliados */
-  private groupChats = new Map<string, { summonerId: number; puuid: string; name: string }[]>()
+  private groupChats = new Map<string, GroupMember[]>()
   /** tipo de cada chat de grupo («championSelect», «customGame»…) */
   private groupTypes = new Map<string, string>()
   private me: ChatMe
@@ -237,12 +245,13 @@ export class SocialModule {
               if (this.groupChats.has(params[0]))
                 this.add(
                   params[0],
-                  `${m.puuid}@eu1.pvp.net`,
+                  `${m.puuid || m.obfuscatedPuuid}@eu1.pvp.net`,
                   pick(['ok', 'va', 'vale', 'jaja', 'perfecto', 'dale']),
                   false,
                   Date.now(),
                   'groupchat',
-                  m.summonerId
+                  m.summonerId,
+                  m.obfuscatedPuuid
                 )
             })
           return ok(msg)
@@ -257,11 +266,7 @@ export class SocialModule {
   }
 
   /** Abre el chat de equipo de la selección; los aliados escriben de vez en cuando. */
-  openGroupChat(
-    id: string,
-    team: { summonerId: number; puuid: string; name: string }[],
-    type = 'championSelect'
-  ): void {
+  openGroupChat(id: string, team: GroupMember[], type = 'championSelect'): void {
     this.groupChats.set(id, team)
     this.groupTypes.set(id, type)
     this.conversations.set(id, [])
@@ -273,12 +278,13 @@ export class SocialModule {
         const m = pick(team)
         this.add(
           id,
-          `${m.puuid}@eu1.pvp.net`,
+          `${m.puuid || m.obfuscatedPuuid}@eu1.pvp.net`,
           pick(TEAM_LINES),
           false,
           Date.now(),
           'groupchat',
-          m.summonerId
+          m.summonerId,
+          m.obfuscatedPuuid
         )
         talk(n - 1)
       })
@@ -287,7 +293,7 @@ export class SocialModule {
   }
 
   /** Actualiza quién está en un chat de grupo (gente que entra o sale de la sala). */
-  setGroupMembers(id: string, team: { summonerId: number; puuid: string; name: string }[]): void {
+  setGroupMembers(id: string, team: GroupMember[]): void {
     if (this.groupChats.has(id)) this.groupChats.set(id, team)
   }
 
@@ -423,13 +429,15 @@ export class SocialModule {
     historical = false,
     at = Date.now(),
     type = 'chat',
-    fromSummonerId?: number
+    fromSummonerId?: number,
+    fromObfuscatedPuuid?: string
   ): ChatMessage {
     const msg: ChatMessage = {
       id: uid('m'),
       body,
       fromId,
       fromSummonerId,
+      fromObfuscatedPuuid,
       isHistorical: historical,
       timestamp: new Date(at).toISOString(),
       type

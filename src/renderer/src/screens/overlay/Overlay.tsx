@@ -18,6 +18,7 @@ import { ItemIcon } from '@renderer/components/ui/GameIcons'
 import { buildFeed } from '../game/feed'
 import { BountyTracker, roundBounty, type Bounties } from '../game/bounty'
 import { SAMPLE_GAME } from './sample'
+import { TwitchChatWidget } from './TwitchChat'
 
 type Side = 'ORDER' | 'CHAOS'
 
@@ -374,13 +375,17 @@ function FeedWidget({ g }: { g: LiveGameData }): React.JSX.Element {
   )
 }
 
-const RENDER: Record<OverlayWidget, (p: { g: LiveGameData }) => React.JSX.Element | null> = {
+const RENDER: Record<
+  OverlayWidget,
+  (p: { g: LiveGameData; editing: boolean }) => React.JSX.Element | null
+> = {
   clock: ClockWidget,
   gold: GoldWidget,
   stats: StatsWidget,
   build: BuildWidget,
   objectives: ObjectivesWidget,
-  feed: FeedWidget
+  feed: FeedWidget,
+  twitch: TwitchChatWidget
 }
 
 // ───────────────────────── colocación ─────────────────────────
@@ -510,8 +515,6 @@ function clipLabel(c: OverlayClip): string {
       return 'Primera sangre'
     case 'STEAL':
       return `Robo de ${OBJECTIVE_ES[c.objective ?? ''] ?? c.objective ?? 'objetivo'}`
-    case 'DEATH_STREAK':
-      return c.count ? `${c.count} muertes seguidas` : 'Racha de muertes'
   }
 }
 
@@ -608,7 +611,7 @@ export function OverlayApp(): React.JSX.Element {
             const Widget = RENDER[w.id]
             return (
               <Placed key={w.id} id={w.id} editing={editing}>
-                <Widget g={g} />
+                <Widget g={g} editing={editing} />
               </Placed>
             )
           })}

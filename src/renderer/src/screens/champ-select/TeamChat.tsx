@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { playerName } from '@shared/aliases'
+import { chatSender, playerName } from '@shared/aliases'
 import { isSystemChat } from '@shared/chat'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChampSelectSession, ChatMessage, Conversation } from '@shared/types'
@@ -92,17 +92,28 @@ export function TeamChat({ session }: { session: ChampSelectSession }): React.JS
   const visible = messages.filter((m) => !isSystemChat(m))
 
   const author = (m: ChatMessage): { name: string; mine: boolean } => {
-    const mine = m.fromId === me?.id || (!!me && m.fromSummonerId === me.summonerId)
+    const p = chatSender(session, m)
+    const mine =
+      m.fromId === me?.id ||
+      (!!me?.summonerId && m.fromSummonerId === me.summonerId) ||
+      (!!p && p.cellId === session.localPlayerCellId)
     if (mine) return { name: 'Tú', mine }
-    const p = session.myTeam.find(
-      (x) =>
-        (m.fromSummonerId && x.summonerId === m.fromSummonerId) ||
-        (x.puuid && m.fromId.startsWith(x.puuid))
-    )
     const champ = p ? championById.get(p.championId || p.championPickIntent)?.name : undefined
-    const name = p ? playerName(session, p) : 'Aliado'
+    const name = playerName(session, p)
     return { name: champ ? `${name} (${champ})` : name, mine }
   }
+
+  // Para diagnosticar si algún mensaje se queda sin autor (solo qué campos trae, no el texto).
+  const orphan = visible.find((m) => m.fromId !== me?.id && !chatSender(session, m))
+  const orphanFields = orphan
+    ? Object.entries(orphan)
+        .filter(([k, v]) => k.startsWith('from') && v)
+        .map(([k]) => k)
+        .join(',')
+    : ''
+  useEffect(() => {
+    if (orphanFields) window.downq.win.log('chat de selección: mensaje sin autor', orphanFields)
+  }, [orphanFields])
 
   const send = async (): Promise<void> => {
     const body = text.trim()

@@ -64,7 +64,7 @@ const overlay = new Overlay(loadRenderer, join(__dirname, '../preload/index.js')
 const plays = new PlaysWatcher(
   lcu,
   () => serf.playerKey(),
-  (p) => overlay.clip({ kind: p.kind, objective: p.objective, count: p.count })
+  (p) => overlay.clip({ kind: p.kind, objective: p.objective })
 )
 
 let mainWindow: BrowserWindow | null = null

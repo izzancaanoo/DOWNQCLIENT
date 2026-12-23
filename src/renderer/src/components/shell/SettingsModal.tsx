@@ -5,6 +5,7 @@ import type { UpdateStatus } from '@shared/types'
 import { previewMusic, STYLES } from '@renderer/lib/music'
 import { sfx } from '@renderer/lib/sfx'
 import { OVERLAY_WIDGETS, setWidget, useSettings, type MusicStyle } from '@renderer/stores/settings'
+import { cleanChannel } from '@renderer/lib/twitchChat'
 import { Modal } from '../ui/Modal'
 import { ServiceLogo } from './MediaPlayer'
 import { MUSIC_SERVICES } from '@renderer/lib/musicServices'
@@ -537,6 +538,28 @@ export function SettingsModal({ onClose }: { onClose: () => void }): React.JSX.E
               />
             ))}
           </div>
+          {s.overlayWidgets.twitch.on && (
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                <span className="block font-ui text-sm text-fg">Canal de Twitch</span>
+                <span
+                  className={`block font-ui text-xs ${s.twitchChannel && !cleanChannel(s.twitchChannel) ? 'text-loss' : 'text-muted'}`}
+                >
+                  {s.twitchChannel && !cleanChannel(s.twitchChannel)
+                    ? 'Eso no parece un canal: pon el nombre o el enlace.'
+                    : 'Vacío: el que tengas en la web del torneo. No hace falta iniciar sesión.'}
+                </span>
+              </span>
+              <input
+                value={s.twitchChannel}
+                onChange={(e) => s.set({ twitchChannel: e.target.value })}
+                placeholder="tu_canal"
+                spellCheck={false}
+                maxLength={80}
+                className="w-48 shrink-0 rounded-full border border-line bg-ink/70 px-3 py-1.5 font-ui text-xs focus:border-gold/70 focus:outline-none"
+              />
+            </label>
+          )}
           <button
             onClick={() => window.downq.overlay.edit(true)}
             className="self-start rounded-full border border-gold/60 px-4 py-2 font-ui text-xs font-bold uppercase tracking-wider text-gold-hi hover:bg-gold/10"

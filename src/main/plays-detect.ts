@@ -13,7 +13,6 @@ import type { LiveEvent, LiveGameData, LivePlayer } from '../shared/types'
  *  - Robo de Barón, dragón, Heraldo, larvas o Atakhan.
  *  - Ace de su equipo en el que ha participado (kill o asistencia en los 15 s anteriores).
  *  - Primera sangre.
- *  - Racha de muertes: 3 o más en 5 minutos de partida (los fails también se clipean).
  */
 
 export type PlayKind = OverlayClip['kind']
@@ -25,7 +24,6 @@ export interface DetectedPlay {
   gameTime: number
   champion?: string
   objective?: string
-  count?: number
 }
 
 /** Los campos que la Live Client Data API manda y el tipo LiveEvent no recoge. */
@@ -39,8 +37,6 @@ const OBJECTIVES: Record<string, string> = {
   HordeKill: 'Horde',
   AtakhanKill: 'Atakhan'
 }
-const DEATH_WINDOW_S = 300
-const DEATH_STREAK_MIN = 3
 const ACE_PARTICIPATION_S = 15
 
 /** Nombres de la API: según la versión vienen como «Nombre#TAG», «Nombre» o el nombre de invocador. */
@@ -57,8 +53,6 @@ export class PlayDetector {
   private gameKey: string | null = null
   private gameId = ''
   private lastEventId = -1
-  private deaths: number[] = []
-  private lastStreakAt = -Infinity
   private participations: number[] = []
 
   /**
@@ -106,13 +100,6 @@ export class PlayDetector {
         }
         case 'ChampionKill':
           if (isMe(e.KillerName) || (e.Assisters ?? []).some(isMe)) this.participations.push(t)
-          if (isMe(e.VictimName)) {
-            this.deaths = [...this.deaths.filter((d) => t - d <= DEATH_WINDOW_S), t]
-            if (this.deaths.length >= DEATH_STREAK_MIN && t - this.lastStreakAt > DEATH_WINDOW_S) {
-              this.lastStreakAt = t
-              out.push({ kind: 'DEATH_STREAK', count: this.deaths.length, ...base })
-            }
-          }
           break
         case 'FirstBlood':
           if (isMe(e.Recipient)) out.push({ kind: 'FIRST_BLOOD', ...base })
@@ -145,8 +132,6 @@ export class PlayDetector {
     this.gameKey = key
     this.gameId = gameId
     this.lastEventId = -1
-    this.deaths = []
-    this.lastStreakAt = -Infinity
     this.participations = []
   }
 

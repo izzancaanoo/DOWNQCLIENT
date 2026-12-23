@@ -76,6 +76,9 @@ export interface ChampSelectPlayer {
   championPickIntent: number
   summonerId: number
   puuid?: string
+  /** identificadores que sustituyen a los reales cuando el jugador está oculto (ranked) */
+  obfuscatedSummonerId?: number
+  obfuscatedPuuid?: string
   gameName?: string
   tagLine?: string
   assignedPosition: Position | string
@@ -83,7 +86,7 @@ export interface ChampSelectPlayer {
   spell2Id: number
   selectedSkinId: number
   team: number
-  /** 'HIDDEN' para los rivales en clasificatoria */
+  /** en ranked: 'HIDDEN' (solo su apodo) o 'UNHIDDEN' (tú y tu dúo: nombre y apodo) */
   nameVisibilityType?: string
 }
 
@@ -440,6 +443,10 @@ export interface ChatMessage {
   body: string
   fromId: string
   fromSummonerId?: number
+  fromPuuid?: string
+  /** en la selección de ranked, en lugar de los reales */
+  fromObfuscatedSummonerId?: number
+  fromObfuscatedPuuid?: string
   isHistorical: boolean
   timestamp: string
   type: 'chat' | 'system' | 'groupchat' | (string & {})
@@ -636,6 +643,9 @@ export interface DdqPlayer {
   historial?: string
   /** puestos ganados (+) o perdidos (-) desde la última actualización */
   cambio?: number
+  descalificado?: boolean
+  /** su canal de Twitch, si lo tiene puesto en la web */
+  twitch?: { canal: string } | null
 }
 
 export interface DdqTournament {

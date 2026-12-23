@@ -52,6 +52,8 @@ type Row = DdqStanding & {
   tag?: string
   riotId: string
   cambio?: number
+  descalificado?: boolean
+  /** 0 si está descalificado */
   pos: number
 }
 
@@ -251,11 +253,14 @@ export function Challenge(): React.JSX.Element {
       tag: p.tag,
       riotId: p.riotId ?? `${p.nombre}${p.tag ?? ''}`,
       cambio: p.cambio,
+      descalificado: p.descalificado,
       pos: 0
     }))
     list.sort(ddqCompare(cfg))
-    list.forEach((r, i) => (r.pos = i + 1))
-    return list
+    // Los descalificados, al final y sin puesto.
+    const active = list.filter((r) => !r.descalificado)
+    active.forEach((r, i) => (r.pos = i + 1))
+    return [...active, ...list.filter((r) => r.descalificado)]
   }, [data, sample])
   const me = summoner ? `${summoner.gameName}#${summoner.tagLine}` : ''
   const filtered = rows.filter(
@@ -321,7 +326,7 @@ export function Challenge(): React.JSX.Element {
           { label: 'Duración', node: <span>{days} días</span> },
           {
             label: 'Líder actual',
-            node: <span className="truncate">{rows[0]?.nombre ?? '—'}</span>
+            node: <span className="truncate">{rows.find((r) => r.pos === 1)?.nombre ?? '—'}</span>
           },
           { label: 'Partidas jugadas', node: <AnimatedNumber value={totalGames} /> }
         ].map((s) => (
@@ -345,7 +350,7 @@ export function Challenge(): React.JSX.Element {
 
       {rows.length > 0 && (
         <motion.section variants={stagger(0.12)} className="pt-6">
-          <Podium rows={rows} me={me} />
+          <Podium rows={rows.filter((r) => !r.descalificado)} me={me} />
         </motion.section>
       )}
 
@@ -402,7 +407,7 @@ export function Challenge(): React.JSX.Element {
                   exit={{ opacity: 0, x: 24 }}
                   transition={{ delay: Math.min(i, 15) * 0.035, duration: 0.4, ease: EASE }}
                   onMouseEnter={() => sfx.hover()}
-                  className={`shine grid grid-cols-[70px_1.6fr_1.3fr_110px_90px_1fr_130px] items-center rounded-xl border px-3 py-2.5 transition-colors ${
+                  className={`${t.descalificado ? 'opacity-50 ' : ''}shine grid grid-cols-[70px_1.6fr_1.3fr_110px_90px_1fr_130px] items-center rounded-xl border px-3 py-2.5 transition-colors ${
                     isMe
                       ? 'border-gold/60 bg-gold/[0.1]'
                       : t.pos === 1
@@ -411,8 +416,8 @@ export function Challenge(): React.JSX.Element {
                   }`}
                 >
                   <span className="flex items-center gap-2">
-                    <span className="font-display text-lg font-bold text-fg">{t.pos}</span>
-                    <Trend c={t.cambio} />
+                    <span className="font-display text-lg font-bold text-fg">{t.pos || '—'}</span>
+                    {!t.descalificado && <Trend c={t.cambio} />}
                   </span>
                   <span className="flex min-w-0 items-center gap-2.5">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gold/40 bg-gold/10 font-display text-sm font-bold text-gold-hi">
@@ -433,12 +438,14 @@ export function Challenge(): React.JSX.Element {
                     </span>
                   </span>
                   <span className="flex items-center gap-2">
-                    <TierEmblem tier={DDQ_TIER_KEY[t.tier]} size={30} animated={false} />
+                    {!t.descalificado && (
+                      <TierEmblem tier={DDQ_TIER_KEY[t.tier]} size={30} animated={false} />
+                    )}
                     <span
                       className="font-ui text-sm font-semibold"
-                      style={{ color: tierColor(t.tier) }}
+                      style={{ color: t.descalificado ? 'var(--color-loss)' : tierColor(t.tier) }}
                     >
-                      {rankLabel(t)}
+                      {t.descalificado ? 'Descalificado' : rankLabel(t)}
                     </span>
                   </span>
                   <span className="flex flex-col">

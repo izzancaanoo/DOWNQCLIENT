@@ -11,7 +11,7 @@ import {
 
 export type MusicStyle = 'epica' | 'lofi' | 'synthwave'
 
-export type OverlayWidget = 'clock' | 'gold' | 'stats' | 'build' | 'objectives' | 'feed'
+export type OverlayWidget = 'clock' | 'gold' | 'stats' | 'build' | 'objectives' | 'feed' | 'twitch'
 
 export interface WidgetPlace {
   on: boolean
@@ -26,7 +26,8 @@ export const OVERLAY_WIDGETS: { id: OverlayWidget; label: string; hint: string }
   { id: 'stats', label: 'Tus estadísticas', hint: 'KDA, CS por minuto y oro' },
   { id: 'build', label: 'Siguiente objeto', hint: 'De la build más popular, con sus componentes' },
   { id: 'objectives', label: 'Dragón y Barón', hint: 'Cuándo vuelven (aproximado)' },
-  { id: 'feed', label: 'Sucesos', hint: 'Asesinatos, rachas y objetivos recientes' }
+  { id: 'feed', label: 'Sucesos', hint: 'Asesinatos, rachas y objetivos recientes' },
+  { id: 'twitch', label: 'Chat de Twitch', hint: 'El chat de tu directo, para leerlo jugando' }
 ]
 
 export const DEFAULT_PLACES: Record<OverlayWidget, WidgetPlace> = {
@@ -36,7 +37,8 @@ export const DEFAULT_PLACES: Record<OverlayWidget, WidgetPlace> = {
   objectives: { on: true, x: 0.045, y: 0.18 },
   stats: { on: true, x: 0.045, y: 0.29 },
   build: { on: true, x: 0.045, y: 0.37 },
-  feed: { on: false, x: 0.8, y: 0.3 }
+  feed: { on: false, x: 0.8, y: 0.3 },
+  twitch: { on: false, x: 0.8, y: 0.45 }
 }
 
 export interface Settings {
@@ -77,6 +79,8 @@ export interface Settings {
   overlayOpacity: number
   overlayScale: number
   overlayWidgets: Record<OverlayWidget, WidgetPlace>
+  /** canal del chat de Twitch del overlay ('' = el que tengas en la web del torneo) */
+  twitchChannel: string
 }
 
 const KEY = 'dq-settings'
@@ -103,7 +107,8 @@ const DEFAULTS: Settings = {
   overlayOn: false,
   overlayOpacity: 0.9,
   overlayScale: 1,
-  overlayWidgets: DEFAULT_PLACES
+  overlayWidgets: DEFAULT_PLACES,
+  twitchChannel: ''
 }
 
 function load(): Settings {

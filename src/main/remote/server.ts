@@ -1,5 +1,5 @@
 import { phaseDeadline } from '../../shared/timer'
-import { playerName } from '../../shared/aliases'
+import { chatSender, playerName } from '../../shared/aliases'
 import { isSystemChat } from '../../shared/chat'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
@@ -580,16 +580,14 @@ export class RemotePickServer extends EventEmitter {
   private chatLine(m: ChatMessage | null): ChatLine | null {
     if (!m || typeof m.body !== 'string') return null
     if (isSystemChat(m)) return null
-    const mine =
-      m.fromId === this.me.id || (!!this.me.summonerId && m.fromSummonerId === this.me.summonerId)
     const session = this.champSelect.session
-    const p = session?.myTeam.find(
-      (x) =>
-        (m.fromSummonerId && x.summonerId === m.fromSummonerId) ||
-        (x.puuid && m.fromId.startsWith(x.puuid))
-    )
+    const p = chatSender(session, m)
+    const mine =
+      m.fromId === this.me.id ||
+      (!!this.me.summonerId && m.fromSummonerId === this.me.summonerId) ||
+      (!!p && p.cellId === session?.localPlayerCellId)
     const champ = this.champions.find((c) => c.id === (p?.championId || p?.championPickIntent))
-    const name = mine ? 'Tú' : session && p ? playerName(session, p) : 'Aliado'
+    const name = mine ? 'Tú' : session ? playerName(session, p) : 'Invocador'
     return {
       id: m.id,
       author: champ && !mine ? `${name} (${champ.name})` : name,

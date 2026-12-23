@@ -18,9 +18,8 @@ import type {
 
 /** Aviso de clip para el overlay: qué jugada se está clipeando. */
 export interface OverlayClip {
-  kind: 'PENTAKILL' | 'QUADRAKILL' | 'TRIPLEKILL' | 'STEAL' | 'ACE' | 'FIRST_BLOOD' | 'DEATH_STREAK'
+  kind: 'PENTAKILL' | 'QUADRAKILL' | 'TRIPLEKILL' | 'STEAL' | 'ACE' | 'FIRST_BLOOD'
   objective?: string
-  count?: number
 }
 
 /** API que el preload expone en `window.downq`. */
